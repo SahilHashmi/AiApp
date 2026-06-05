@@ -1,0 +1,259 @@
+@import url('https://fonts.googleapis.com/css2?family=League+Spartan:wght@400;500;600;700;800;900&family=Poppins:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "League Spartan", "Poppins", sans-serif;
+  
+  --color-brand-yellow: #ffd400;
+  --color-brand-gold: #ffc300;
+  --color-brand-orange: #ff8c00;
+  --color-brand-red: #ff5f00;
+
+  --animate-fade-in: fadeIn 0.4s ease-out;
+  --animate-slide-up: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slideUp {
+    from { transform: translateY(12px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #FFFEF2;
+    color: #1a1a1a;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  
+  h1, h2, h3, h4, h5, h6, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    font-weight: 900;
+  }
+
+  /* Interactive smooth hover cues */
+  button, a {
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* =========================================
+   DARK THEME SYSTEM OVERRIDES (EDITORIAL AESTHETIC)
+   ========================================= */
+
+/* Core background and color adjustments */
+.dark body {
+  background-color: #121311 !important;
+  color: #dbdbdb !important;
+}
+
+/* Ensure root wrapper adapts */
+.dark .min-h-screen {
+  background-color: #121311 !important;
+  color: #dbdbdb !important;
+}
+
+/* Interactive inputs for URL address bar */
+.dark input {
+  color-scheme: dark;
+}
+
+/* Header, navigation and sticky components */
+.dark header {
+  background-color: #1a1b18 !important;
+  border-bottom: 2px solid #ff5f00 !important;
+}
+
+.dark header span,
+.dark header a {
+  color: #dbdbdb !important;
+}
+
+.dark header .text-neutral-900 {
+  color: #ffffff !important;
+}
+
+.dark header .bg-neutral-100 {
+  background-color: #262723 !important;
+  border-color: #383935 !important;
+}
+
+/* Cards & Containers - Editorial Outline pattern */
+.dark article:not(.translucent-card),
+.dark .bg-white:not(.translucent-card),
+.dark .bg-\[\#fdfdfb\]:not(.translucent-card),
+.dark .shadow-xs:not(.translucent-card),
+.dark .shadow-sm:not(.translucent-card) {
+  background-color: #1a1b18 !important;
+  border-color: #2b2c28 !important;
+  color: #dbdbdb !important;
+}
+
+/* Sub-panels and fields */
+.dark .bg-neutral-50,
+.dark .bg-neutral-100,
+.dark .bg-neutral-100\/80,
+.dark blockquote {
+  background-color: #232521 !important;
+  border-color: #333530 !important;
+  color: #dbdbdb !important;
+}
+
+/* Text components */
+.dark .text-neutral-900,
+.dark .text-neutral-950,
+.dark .text-neutral-800,
+.dark .text-gray-900,
+.dark h1,
+.dark h2,
+.dark h3,
+.dark h4,
+.dark h5,
+.dark h6 {
+  color: #f3f4f6 !important;
+}
+
+.dark .text-neutral-600,
+.dark .text-neutral-500,
+.dark .text-neutral-700,
+.dark .text-gray-650,
+.dark .text-gray-500 {
+  color: #a3a3a3 !important;
+}
+
+.dark .text-neutral-400,
+.dark .text-gray-400 {
+  color: #8a8d87 !important;
+}
+
+/* Tables and borders details */
+.dark .border-neutral-200,
+.dark .border-neutral-100,
+.dark .border-t,
+.dark .border-b,
+.dark .border,
+.dark .divide-y > * {
+  border-color: #2b2c28 !important;
+}
+
+/* Inputs, textareas & Form entries */
+.dark input[type="text"],
+.dark input[type="email"],
+.dark input[type="password"],
+.dark select,
+.dark textarea {
+  background-color: #1e1f1c !important;
+  border-color: #383935 !important;
+  color: #ffffff !important;
+}
+
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  border-color: #ff5f00 !important;
+  outline: none;
+}
+
+/* Modals & Dialog overlays */
+.dark .bg-black\/50,
+.dark .bg-neutral-950\/50,
+.dark .bg-neutral-900\/60 {
+  background-color: rgba(0, 0, 0, 0.75) !important;
+}
+
+.dark .relative.bg-white,
+.dark .rounded-2xl.bg-white {
+  background-color: #1a1b18 !important;
+  border: 1px solid #2b2c28 !important;
+  color: #dbdbdb !important;
+}
+
+/* Badge modifiers */
+.dark .bg-brand-yellow\/30 {
+  background-color: rgba(255, 212, 0, 0.12) !important;
+  color: #ffd400 !important;
+}
+
+.dark .bg-brand-orange\/10 {
+  background-color: rgba(255, 140, 0, 0.12) !important;
+  color: #ff8c00 !important;
+}
+
+.dark .bg-[#ff5f00]\/10 {
+  background-color: rgba(255, 95, 0, 0.12) !important;
+  color: #ff5f00 !important;
+}
+
+/* Contact form indicators */
+.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+  border-color: rgba(16, 185, 129, 0.2) !important;
+  color: #34d399 !important;
+}
+
+.dark .text-emerald-800 {
+  color: #34d399 !important;
+}
+
+/* Admin lists active colors */
+.dark .bg-neutral-900 {
+  background-color: #1c1d1a !important;
+}
+
+.dark .border-neutral-850 {
+  border-color: #2b2c28 !important;
+}
+
+/* Scrollbars styling for Editorial aesthetic dark mode */
+.dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.dark ::-webkit-scrollbar-track {
+  background: #121311;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #2c2d28;
+  border-radius: 4px;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #ff5f00;
+}
+
+/* Custom High-Contrast Typography fallbacks for raw HTML inside DynamicNarrativeSection */
+.translucent-card article h3 {
+  color: #111827 !important; /* Deepest warm charcoal for light mode header contrast */
+  font-family: var(--font-display) !important;
+  font-weight: 800 !important;
+  font-size: 1.5rem !important;
+  line-height: 1.25 !important;
+  margin-top: 2rem !important;
+  margin-bottom: 0.75rem !important;
+}
+
+.translucent-card article p {
+  color: #1f2937 !important; /* Highly visible text-neutral-800 for body copy on light backgrounds */
+  font-family: var(--font-sans) !important;
+  font-weight: 450 !important;
+  line-height: 1.75 !important;
+  margin-bottom: 1.25rem !important;
+}
+
+/* Dark mode typography overrides for DynamicNarrativeSection */
+.dark .translucent-card article h3 {
+  color: #f3f4f6 !important; /* High contrast light gray/white headings */
+}
+
+.dark .translucent-card article p {
+  color: #e5e7eb !important; /* Extremely legible light-silver paragraphs */
+}
+
+
+
+
