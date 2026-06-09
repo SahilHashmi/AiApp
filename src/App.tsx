@@ -33,6 +33,8 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  Upload,
+  Image,
   Copy,
   Menu,
   Github,
@@ -40,16 +42,23 @@ import {
   Twitter,
   Flag,
   Terminal,
-  FileCode
+  FileCode,
+  Lock,
+  Smartphone
 } from "lucide-react";
-import { BlogPost, Comment, ContactMessage, Project, Service, User as AppUser, AnalyticsSummary, Category } from "./types";
+import { BlogPost, Comment, ContactMessage, Project, Service, User as AppUser, AnalyticsSummary, Category, WebStory } from "./types";
 import { DynamicSEOTags } from "./components/DynamicSEOTags";
+import { WebStoryPlayer } from "./components/WebStoryPlayer";
+import { WebStoriesManagerView } from "./components/WebStoriesManagerView";
 import { 
   RealTimeSEOChecklist, 
   calculatePostSEO, 
   calculateProjectSEO, 
   calculatePageSEO 
 } from "./components/RealTimeSEOChecklist";
+import { analyzeSiteLinks, parseLinksFromHtml } from "./utils/seoLinkAnalyzer";
+import { SeoAuditPanel } from "./components/SeoAuditPanel";
+import { MediaLibraryView } from "./components/MediaLibraryView";
 
 export default function App() {
   // State variables
@@ -71,6 +80,25 @@ export default function App() {
       { id: "twitter", label: "Twitter", url: "https://twitter.com", icon: "Twitter" },
       { id: "globe", label: "Website", url: "https://shrawaneffects.com", icon: "Globe" }
     ];
+  });
+
+  // Dynamic App Logo & Favicon
+  const [appLogo, setAppLogo] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("app_logo");
+      return saved || "";
+    } catch (_) {
+      return "";
+    }
+  });
+
+  const [appFavicon, setAppFavicon] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("app_favicon");
+      return saved || "";
+    } catch (_) {
+      return "";
+    }
   });
 
   // Admin Availability status state
@@ -121,8 +149,13 @@ export default function App() {
   
   // Login input
   const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "restore">("login");
+  const [restoreEmail, setRestoreEmail] = useState("");
+  const [restoreCode, setRestoreCode] = useState("");
+  const [restoreNewPassword, setRestoreNewPassword] = useState("");
 
   // Data collections state
   const [posts, setPosts] = useState<BlogPost[]>([]);
@@ -161,8 +194,23 @@ export default function App() {
   const [allComments, setAllComments] = useState<(Comment & { postTitle: string; postSlug: string })[]>([]);
   const [adminMessages, setAdminMessages] = useState<ContactMessage[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [adminTab, setAdminTab] = useState<"analytics" | "posts" | "comments" | "enquiries" | "projects" | "categories">("analytics");
+  const [adminTab, setAdminTab] = useState<"analytics" | "posts" | "comments" | "enquiries" | "projects" | "categories" | "seo-audit" | "media" | "stories-discover">("analytics");
   
+  // Media library states
+  const [mediaList, setMediaList] = useState<{ name: string; url: string; size: number; type: string; createdAt: string }[]>([]);
+  const [loadingMedia, setLoadingMedia] = useState<boolean>(false);
+  const [mediaFilter, setMediaFilter] = useState<string>("all");
+
+  // Web Stories states
+  const [storiesList, setStoriesList] = useState<WebStory[]>([]);
+  const [loadingStories, setLoadingStories] = useState<boolean>(false);
+  const [selectedStoryForReader, setSelectedStoryForReader] = useState<WebStory | null>(null);
+  
+  // Dynamic Yoast SEO Link Analysis
+  const siteLinkAnalysis = React.useMemo(() => {
+    return analyzeSiteLinks(posts, pagesContent, projects, categories, services);
+  }, [posts, pagesContent, projects, categories, services]);
+
   // Post Creator / Editor form state
   const [isEditing, setIsEditing] = useState(false); // false means creating, true means editing
   const [editPostId, setEditPostId] = useState<string | null>(null);
@@ -215,17 +263,7 @@ export default function App() {
   const postContentRef = useRef<HTMLTextAreaElement | null>(null);
   const projectDescRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Live Chat Support state
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: "bot" | "user"; text: string; timestamp: string }>>([
-    { 
-      sender: "bot", 
-      text: "Hello! Welcome to Savannah Bio-Intelligence support. I am your real-time ecosystem assistant. Ask me anything about our sensor arrays, climate finance model, active biodiversity projects, or how to publish!", 
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
-    }
-  ]);
-  const [chatInput, setChatInput] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
+
 
   // Toast / Status banner info
   const [toastMessage, setToastMessage] = useState("");
@@ -263,6 +301,22 @@ export default function App() {
       document.documentElement.classList.remove("dark");
     }
   }, [isDark]);
+
+  // Dynamic favicon synchronization effect
+  useEffect(() => {
+    let link: HTMLLinkElement | null = document.querySelector("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    if (appFavicon) {
+      link.href = appFavicon;
+    } else {
+      // Elegant orange SE default favicon matching the brand visual guidelines
+      link.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff5f00'%3E%3Crect width='24' height='24' rx='5'/%3E%3Ctext x='50%25' y='65%25' font-size='12' font-weight='900' font-family='sans-serif' fill='white' text-anchor='middle'%3ESE%3C/text%3E%3C/svg%3E";
+    }
+  }, [appFavicon]);
 
   // Scroll reading progress bar effect
   useEffect(() => {
@@ -517,6 +571,7 @@ export default function App() {
   // Sync details when user login state toggles (critical to reload draft posts or admin capabilities)
   useEffect(() => {
     fetchPosts();
+    fetchStories();
     if (activeUser) {
       if (activeUser.role === "admin" || activeUser.role === 'author') {
         fetchAnalytics();
@@ -549,8 +604,144 @@ export default function App() {
       const eRes = await apiFetch("/api/contacts");
       if (cRes.ok) setAllComments(await cRes.json());
       if (eRes.ok) setAdminMessages(await eRes.json());
+      fetchMedia();
     } catch (e) {
       console.error("Admin data loading error", e);
+    }
+  };
+
+  const fetchMedia = async () => {
+    try {
+      setLoadingMedia(true);
+      const res = await apiFetch("/api/media");
+      if (res.ok) {
+        setMediaList(await res.json());
+      }
+    } catch (e) {
+      console.error("Failed to fetch media", e);
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
+
+  const fetchStories = async () => {
+    try {
+      setLoadingStories(true);
+      const res = await apiFetch("/api/stories");
+      if (res.ok) {
+        setStoriesList(await res.json());
+      }
+    } catch (e) {
+      console.error("Failed to fetch stories", e);
+    } finally {
+      setLoadingStories(false);
+    }
+  };
+
+  const handleUploadMedia = async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      setLoadingMedia(true);
+      const headers = {} as any;
+      if (activeUser) {
+        headers["x-user-id"] = activeUser.id;
+      }
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers,
+        body: formData
+      });
+      if (res.ok) {
+        triggerToast("File uploaded successfully into Media Library!");
+        fetchMedia();
+      } else {
+        const err = await res.json();
+        triggerToast(`Upload failed: ${err.error || "Unknown error"}`);
+      }
+    } catch (_) {
+      triggerToast("Error uploading file.");
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
+
+  const handleDeleteMedia = async (fileName: string) => {
+    if (!window.confirm(`Are you sure you want to permanently delete "${fileName}"?`)) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/media/${encodeURIComponent(fileName)}`, {
+        method: "DELETE"
+      });
+      if (res.ok) {
+        triggerToast("Media file deleted permanently!");
+        fetchMedia();
+      } else {
+        const err = await res.json();
+        triggerToast(`Delete failed: ${err.error || "Unknown error"}`);
+      }
+    } catch (_) {
+      triggerToast("Network error deleting file.");
+    }
+  };
+
+  const handleCreateStory = async (storyData: any) => {
+    try {
+      const res = await apiFetch("/api/stories", {
+        method: "POST",
+        body: JSON.stringify(storyData)
+      });
+      if (res.ok) {
+        triggerToast("Successfully saved and registered Web Story!");
+        fetchStories();
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to create story");
+      }
+    } catch (e: any) {
+      console.error(e);
+      triggerToast(`Create error: ${e.message}`);
+    }
+  };
+
+  const handleUpdateStory = async (id: string, storyData: any) => {
+    try {
+      const res = await apiFetch(`/api/stories/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(storyData)
+      });
+      if (res.ok) {
+        triggerToast("Successfully updated Web Story and re-indexed XML!");
+        fetchStories();
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to update story");
+      }
+    } catch (e: any) {
+      console.error(e);
+      triggerToast(`Update error: ${e.message}`);
+    }
+  };
+
+  const handleDeleteStory = async (id: string) => {
+    if (!window.confirm("Are you sure you want to permanently delete this Web Story? This will remove it from sitemaps immediately.")) {
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/stories/${id}`, {
+        method: "DELETE"
+      });
+      if (res.ok) {
+        triggerToast("Deleted Web Story and removed sitemap indexes.");
+        fetchStories();
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to delete story");
+      }
+    } catch (e: any) {
+      console.error(e);
+      triggerToast(`Delete error: ${e.message}`);
     }
   };
 
@@ -562,12 +753,16 @@ export default function App() {
       setLoginError("Please enter an email address");
       return;
     }
+    if (!loginPassword.trim()) {
+      setLoginError("Please enter your password");
+      return;
+    }
 
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail })
+        body: JSON.stringify({ email: loginEmail, password: loginPassword })
       });
 
       if (res.ok) {
@@ -576,6 +771,7 @@ export default function App() {
         localStorage.setItem("blog_active_user", JSON.stringify(data.user));
         setShowLoginModal(false);
         setLoginEmail("");
+        setLoginPassword("");
         triggerToast(`Signed in successfully as ${data.user.username} (${data.user.role.toUpperCase()})`);
         if (data.user && data.user.role === "admin") {
           setShowAdminStatusPopup(true);
@@ -583,6 +779,55 @@ export default function App() {
       } else {
         const err = await res.json();
         setLoginError(err.error || "Login failed");
+      }
+    } catch (err) {
+      setLoginError("Server unavailable.");
+    }
+  };
+
+  // Perform password restore using email and Authenticator code
+  const handleRestorePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError("");
+
+    if (!restoreEmail.trim()) {
+      setLoginError("Please enter your registered email address");
+      return;
+    }
+    if (!restoreCode.trim()) {
+      setLoginError("Please enter your 6-digit Authenticator verification code");
+      return;
+    }
+    if (!restoreNewPassword.trim()) {
+      setLoginError("Please enter a new password");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/auth/restore-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: restoreEmail,
+          authenticatorCode: restoreCode,
+          newPassword: restoreNewPassword
+        })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        triggerToast("Password successfully restored! Please log in with your new password.");
+        setAuthMode("login");
+        setLoginEmail(restoreEmail);
+        setLoginPassword(restoreNewPassword);
+        
+        // Clear restore fields
+        setRestoreEmail("");
+        setRestoreCode("");
+        setRestoreNewPassword("");
+      } else {
+        const err = await res.json();
+        setLoginError(err.error || "Password restore failed");
       }
     } catch (err) {
       setLoginError("Server unavailable.");
@@ -1041,38 +1286,7 @@ export default function App() {
     }
   };
 
-  // Live Support Chat Action
-  const handleSendChatMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
 
-    const userMsg = chatInput.trim();
-    const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    setChatMessages(prev => [...prev, { sender: "user", text: userMsg, timestamp: currentTime }]);
-    setChatInput("");
-    setIsTyping(true);
-
-    setTimeout(() => {
-      let botText = "Thank you for contacting Savannah Bio-Intelligence support! Our local wardens have received your telemetry query. Ask me about carbon financing, sensor networks, or how to write research.";
-      const query = userMsg.toLowerCase();
-
-      if (query.includes("carbon") || query.includes("finance") || query.includes("credit") || query.includes("money")) {
-        botText = "Savannah Bio-Intelligence utilizes a premium high-altitude canopy index to estimate regional sequestered carbon pools. We verify and clear carbon offsets for peer review. Would you like to schedule an institutional audit?";
-      } else if (query.includes("sensor") || query.includes("iot") || query.includes("hardware") || query.includes("acoustic") || query.includes("device") || query.includes("tech")) {
-        botText = "Our Bio-Telemetry hardware arrays sample local acoustics, ambient moisture profiles, and trace gas densities on five active frequency band channels. We coordinate operations across all 12 reserve sectors.";
-      } else if (query.includes("author") || query.includes("write") || query.includes("publish") || query.includes("post") || query.includes("blog")) {
-        botText = "To publish research papers, log in under a formal administrative or scientific domain like '@author.com', or request credentials from hello@savannah-bio.org. Authors can utilize our brand-new markdown-aware HTML Rich Text Editor!";
-      } else if (query.includes("project") || query.includes("conservation") || query.includes("create")) {
-        botText = "Indeed! Administrators can now create, update, or remove active regional biodiversity programs directly through the Control Console's 'Projects Register' tab utilizing our premium Rich Editor.";
-      } else if (query.includes("hello") || query.includes("hi") || query.includes("hey")) {
-        botText = "Greetings! I am active as your regional eco-interface. Would you like to check reserve statistics, carbon financing rules, or operational project updates?";
-      }
-
-      setChatMessages(prev => [...prev, { sender: "bot", text: botText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
-      setIsTyping(false);
-    }, 1000);
-  };
 
   // Comment admin controls
   const handleApproveComment = async (commentId: string, newState: boolean) => {
@@ -1255,9 +1469,21 @@ export default function App() {
       {/* Dynamic SEO Meta and JSON-LD Structured Data Hydrator */}
       <DynamicSEOTags
         selectedPost={selectedPost}
+        selectedStory={selectedStoryForReader}
         currentTab={currentTab}
         categories={categories}
         projects={projects}
+      />
+
+      {/* Dynamic full-screen Web Story Slide Player */}
+      <WebStoryPlayer
+        story={selectedStoryForReader}
+        onClose={() => setSelectedStoryForReader(null)}
+        onLikeUpdate={(storyId, newLikes) => {
+          setStoriesList((prev) =>
+            prev.map((s) => (s.id === storyId ? { ...s, likes: newLikes } : s))
+          );
+        }}
       />
       
       {/* Dynamic Action Toast Alert */}
@@ -1287,9 +1513,18 @@ export default function App() {
             onClick={() => { setCurrentTab("home"); setSelectedPost(null); }}
             className="flex items-center gap-2.5 cursor-pointer group"
           >
-            <div className="h-11 w-11 rounded-lg bg-[#ff5f00] text-white flex items-center justify-center font-black text-md shadow-sm shadow-[#ff5f00]/30 transition-transform group-hover:scale-105">
-              SE
-            </div>
+            {appLogo ? (
+              <img 
+                src={appLogo} 
+                alt="Logo" 
+                className="h-11 w-auto max-w-[120px] object-contain rounded-lg transition-transform group-hover:scale-105"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="h-11 w-11 rounded-lg bg-[#ff5f00] text-white flex items-center justify-center font-black text-md shadow-sm shadow-[#ff5f00]/30 transition-transform group-hover:scale-105">
+                SE
+              </div>
+            )}
             <div>
               <span className="font-display font-black text-xl sm:text-2xl tracking-tight text-neutral-900 group-hover:text-brand-red transition-colors dark:text-white uppercase">
                 Shrawan Effects
@@ -1816,6 +2051,78 @@ export default function App() {
                       Peer-Reviewed Quality Assurance
                     </div>
                   </div>
+                </div>
+
+                {/* Google Web Stories Discover Tray */}
+                <div id="stories-discover-tray" className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl p-6 sm:p-8 space-y-5 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-200/60 dark:border-neutral-850 pb-4">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-[#ff5f00] text-white text-[9px] font-black tracking-widest uppercase px-1.5 py-0.5 rounded-sm flex items-center gap-0.5">
+                          <Smartphone className="w-2.5 h-2.5" /> Google Discover
+                        </span>
+                        <span className="text-neutral-400 text-xs font-bold">•</span>
+                        <span className="text-neutral-500 text-xs font-bold font-mono">AMP / SEO Optimized</span>
+                      </div>
+                      <h2 className="font-display font-black text-2xl text-neutral-900 dark:text-white tracking-tight flex items-center gap-2">
+                        <Sparkles className="h-5 w-5 text-[#ff5f00] animate-pulse" />
+                        Interactive Ecological Web Stories
+                      </h2>
+                      <p className="text-xs text-neutral-500 font-medium">Click to enter immersive visual slides optimized for organic search crawling.</p>
+                    </div>
+                  </div>
+
+                  {loadingStories ? (
+                    <div className="flex items-center justify-center p-12 text-[#ff5f00] font-mono text-sm gap-2">
+                      <div className="w-4 h-4 rounded-full border-2 border-[#ff5f00] border-t-transparent animate-spin" />
+                      Loading stories feed...
+                    </div>
+                  ) : storiesList.length === 0 ? (
+                    <div className="text-center p-8 text-neutral-400 text-xs">
+                      No web stories available. Create a story in the admin panel Web Stories workspace!
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+                      {storiesList.map((story) => (
+                        <div
+                          key={story.id}
+                          id={`story-card-${story.id}`}
+                          onClick={() => setSelectedStoryForReader(story)}
+                          className="group relative aspect-[2/3] rounded-2xl overflow-hidden cursor-pointer shadow-sm border border-neutral-200/50 dark:border-neutral-800 hover:border-[#ff5f00] dark:hover:border-neutral-700 hover:shadow-lg transition-all duration-300 hover:scale-[1.03]"
+                        >
+                          <img
+                            src={story.coverImage}
+                            alt={story.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 brightness-90 group-hover:brightness-[0.8]"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent flex flex-col justify-between p-3.5 z-10" />
+                          
+                          {/* Top publisher card node */}
+                          <div className="relative z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-xs p-1 rounded-full w-fit">
+                            <img
+                              src={story.publisherLogo || "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=40&h=40"}
+                              alt={story.publisher}
+                              referrerPolicy="no-referrer"
+                              className="w-4 h-4 rounded-full object-cover border border-white/20"
+                            />
+                            <span className="text-[8px] font-bold text-white truncate max-w-[60px]">{story.publisher}</span>
+                          </div>
+
+                          {/* Bottom title card node */}
+                          <div className="relative z-20 mt-auto text-white space-y-1">
+                            <h3 className="font-display font-medium text-[11px] sm:text-xs leading-snug line-clamp-3 group-hover:text-[#ffd450] transition-colors">
+                              {story.title}
+                            </h3>
+                            <div className="flex items-center justify-between text-[9px] text-neutral-300 border-t border-white/10 pt-1.5 mt-1">
+                              <span className="font-mono">⚡ Tap to read</span>
+                              <span className="flex items-center gap-0.5"><Eye className="w-2.5 h-2.5 text-[#ffd450]" /> {story.views || 0}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Grid Layout featured blog lists */}
@@ -2580,6 +2887,40 @@ export default function App() {
                       </button>
                     </>
                   )}
+
+                  {(activeUser.role === "admin" || activeUser.role === "author") && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminTab("media");
+                          fetchMedia();
+                        }}
+                        className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 px-3 shrink-0 ${
+                          adminTab === "media" 
+                            ? "border-[#ff5f00] text-neutral-950" 
+                            : "border-transparent text-neutral-400 hover:text-neutral-700"
+                        }`}
+                      >
+                        Media Library 📁 ({mediaList.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminTab("stories-discover");
+                          fetchStories();
+                        }}
+                        className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 px-3 shrink-0 ${
+                          adminTab === "stories-discover" 
+                            ? "border-[#ff5f00] text-neutral-950" 
+                            : "border-transparent text-neutral-400 hover:text-neutral-700"
+                        }`}
+                      >
+                        Web Stories & Discover ⚡ ({storiesList.length})
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* SUB TAB: ANALYTICS PERFORMANCE */}
@@ -2807,6 +3148,7 @@ export default function App() {
                             <th className="pb-3">Author</th>
                             <th className="pb-3 text-center">Published Status</th>
                             <th className="pb-3 text-center">XML URL Slug</th>
+                            <th className="pb-3 text-center">Yoast Links</th>
                             <th className="pb-3 text-right">Actions</th>
                           </tr>
                         </thead>
@@ -2835,6 +3177,27 @@ export default function App() {
                                 </td>
                                 <td className="py-3 text-center font-mono font-bold text-neutral-500 truncate max-w-[120px]" title={`/blogs/${post.slug}`}>
                                   {post.slug}
+                                </td>
+                                <td className="py-3 text-center">
+                                  <div className="flex flex-col items-center gap-1 justify-center">
+                                    <div className="flex items-center gap-1">
+                                      <span className="inline-flex items-center gap-0.5 bg-green-50 text-green-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-green-200/50" title={`Incoming references to this post: ${siteLinkAnalysis[post.id]?.incomingCount ?? 0}`}>
+                                        In: {siteLinkAnalysis[post.id]?.incomingCount ?? 0}
+                                      </span>
+                                      <span className="inline-flex items-center gap-0.5 bg-blue-50 text-blue-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-blue-200/50" title={`Outgoing referrals in this post: ${siteLinkAnalysis[post.id]?.outgoingCount ?? 0}`}>
+                                        Out: {siteLinkAnalysis[post.id]?.outgoingCount ?? 0}
+                                      </span>
+                                    </div>
+                                    {(siteLinkAnalysis[post.id]?.isOrphan ?? true) ? (
+                                      <span className="inline-block bg-red-50 text-red-700 text-[9px] font-black uppercase tracking-wider px-1.5 rounded border border-red-200/30 font-sans" title="Orphan Content! Add links from other pages.">
+                                        Orphan
+                                      </span>
+                                    ) : (
+                                      <span className="inline-block bg-green-50 text-green-700 text-[9px] font-black uppercase tracking-wider px-1.5 rounded border border-green-200/30 font-sans">
+                                        Safe
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="py-3 text-right">
                                   {isAuthoredByMeOrAdmin ? (
@@ -3033,6 +3396,7 @@ export default function App() {
                             <tr className="border-b border-neutral-200 text-neutral-400 font-bold uppercase tracking-wider">
                               <th className="pb-3">Project Title</th>
                               <th className="pb-3">Scope Classification</th>
+                              <th className="pb-3 text-center">Yoast Links</th>
                               <th className="pb-3 text-right">Actions</th>
                             </tr>
                           </thead>
@@ -3060,6 +3424,27 @@ export default function App() {
                                   <span className="inline-block bg-[#ff5f00]/10 text-[#ff5f00] text-[9px] font-bold uppercase tracking-wider py-0.5 px-2.5 rounded-full">
                                     {prj.category}
                                   </span>
+                                </td>
+                                <td className="py-3 text-center">
+                                  <div className="flex flex-col items-center gap-1 justify-center">
+                                    <div className="flex items-center gap-1">
+                                      <span className="inline-flex items-center gap-0.5 bg-green-50 text-green-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-green-200/50" title="Incoming referrals to this project">
+                                        In: {siteLinkAnalysis[prj.id]?.incomingCount ?? 0}
+                                      </span>
+                                      <span className="inline-flex items-center gap-0.5 bg-blue-50 text-blue-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-blue-200/50" title="Outgoing links in project description">
+                                        Out: {siteLinkAnalysis[prj.id]?.outgoingCount ?? 0}
+                                      </span>
+                                    </div>
+                                    {(siteLinkAnalysis[prj.id]?.isOrphan ?? true) ? (
+                                      <span className="inline-block bg-red-50 text-red-700 text-[9px] font-black uppercase tracking-wider px-1.5 rounded border border-red-200/30" title="Orphan content warning">
+                                        Orphan
+                                      </span>
+                                    ) : (
+                                      <span className="inline-block bg-green-50 text-green-700 text-[9px] font-black uppercase tracking-wider px-1.5 rounded border border-green-200/30 font-sans">
+                                        Safe
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="py-3 text-right">
                                   <div className="flex justify-end gap-1.5">
@@ -3366,10 +3751,11 @@ export default function App() {
                           <thead>
                             <tr className="border-b border-neutral-200 text-neutral-300 font-bold uppercase tracking-wider font-sans">
                               <th className="pb-3 w-1/5 text-neutral-400 dark:text-neutral-500">Category Title</th>
-                              <th className="pb-3 w-1/6 text-neutral-400 dark:text-neutral-500">Slug URL Key</th>
-                              <th className="pb-3 w-1/4 text-neutral-400 dark:text-neutral-500">Navigation URL</th>
+                              <th className="pb-3 w-1/12 text-neutral-400 dark:text-neutral-500">Slug URL Key</th>
+                              <th className="pb-3 w-1/5 text-neutral-400 dark:text-neutral-500">Navigation URL</th>
                               <th className="pb-3 w-1/4 text-neutral-400 dark:text-neutral-500">Taxonomic/Scope Description</th>
                               <th className="pb-3 w-1/12 text-neutral-400 dark:text-neutral-500">Date</th>
+                              <th className="pb-3 w-1/12 text-center text-neutral-400 dark:text-neutral-500">Yoast Links</th>
                               <th className="pb-3 text-right text-neutral-400 dark:text-neutral-500">Actions</th>
                             </tr>
                           </thead>
@@ -3405,8 +3791,29 @@ export default function App() {
                                   <td className="py-3 text-neutral-500 dark:text-neutral-400 text-[11px] pr-4 leading-relaxed max-w-[200px] truncate" title={cat.description}>
                                     {cat.description || <span className="italic text-neutral-400/55">No descriptive scope declared.</span>}
                                   </td>
-                                  <td className="py-3 text-neutral-400 dark:text-neutral-500 whitespace-nowrap">
+                                  <td className="py-3 text-neutral-400 dark:text-neutral-400 whitespace-nowrap text-[11px]">
                                     {cat.createdAt}
+                                  </td>
+                                  <td className="py-3 text-center whitespace-nowrap">
+                                    <div className="flex flex-col items-center gap-1 justify-center">
+                                      <div className="flex items-center gap-1">
+                                        <span className="inline-flex items-center gap-0.5 bg-green-50 text-green-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-green-200/50" title={`Incoming references to this category: ${siteLinkAnalysis[cat.id]?.incomingCount ?? 0}`}>
+                                          In: {siteLinkAnalysis[cat.id]?.incomingCount ?? 0}
+                                        </span>
+                                        <span className="inline-flex items-center gap-0.5 bg-blue-50 text-blue-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-blue-200/50" title={`Outgoing referrals in this category: ${siteLinkAnalysis[cat.id]?.outgoingCount ?? 0}`}>
+                                          Out: {siteLinkAnalysis[cat.id]?.outgoingCount ?? 0}
+                                        </span>
+                                      </div>
+                                      {(siteLinkAnalysis[cat.id]?.isOrphan ?? true) ? (
+                                        <span className="inline-block bg-red-50 text-red-700 text-[9px] font-black uppercase tracking-wider px-1.5 rounded border border-red-200/30 font-sans" title="Orphan Content! Add links from other pages.">
+                                          Orphan
+                                        </span>
+                                      ) : (
+                                        <span className="inline-block bg-green-50 text-green-700 text-[9px] font-black uppercase tracking-wider px-1.5 rounded border border-green-200/30 font-sans">
+                                          Safe
+                                        </span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="py-3 text-right">
                                     <div className="flex justify-end gap-1.5">
@@ -3438,6 +3845,46 @@ export default function App() {
                       <DynamicNarrativeSection pageKey="categories" />
                     </div>
                   </div>
+                )}
+
+                {adminTab === "seo-audit" && activeUser?.role === "admin" && (
+                  <SeoAuditPanel
+                    posts={posts}
+                    pagesContent={pagesContent}
+                    projects={projects}
+                    categories={categories}
+                    services={services}
+                    siteLinkAnalysis={siteLinkAnalysis}
+                    onEditPost={handleOpenEditModal}
+                    onSelectTab={setCurrentTab}
+                    onSelectAdminTab={setAdminTab}
+                  />
+                )}
+
+                {(adminTab === "media") && (activeUser?.role === "admin" || activeUser?.role === "author") && (
+                  <MediaLibraryView
+                    mediaList={mediaList}
+                    loadingMedia={loadingMedia}
+                    onUpload={handleUploadMedia}
+                    onDelete={handleDeleteMedia}
+                    mediaFilter={mediaFilter}
+                    onSetFilter={setMediaFilter}
+                    triggerToast={triggerToast}
+                    isAdmin={activeUser?.role === "admin"}
+                  />
+                )}
+
+                {adminTab === "stories-discover" && (activeUser?.role === "admin" || activeUser?.role === "author") && (
+                  <WebStoriesManagerView
+                    stories={storiesList}
+                    mediaFiles={mediaList}
+                    onAddStory={handleCreateStory}
+                    onUpdateStory={handleUpdateStory}
+                    onDeleteStory={handleDeleteStory}
+                    onOpenPreview={(story) => setSelectedStoryForReader(story)}
+                    activeUserId={activeUser?.id}
+                    onUploadSuccess={fetchMedia}
+                  />
                 )}
 
               </div>
@@ -3674,8 +4121,8 @@ export default function App() {
 
                         {/* Live SEO Audit Report */}
                         <RealTimeSEOChecklist 
-                          score={calculatePageSEO(selectedEditPage, editorContent).score} 
-                          items={calculatePageSEO(selectedEditPage, editorContent).items} 
+                          score={calculatePageSEO(selectedEditPage, editorContent, siteLinkAnalysis[`page-${selectedEditPage}`]).score} 
+                          items={calculatePageSEO(selectedEditPage, editorContent, siteLinkAnalysis[`page-${selectedEditPage}`]).items} 
                           title="Page SEO Metric Checklist"
                           compact={true} 
                         />
@@ -3711,9 +4158,18 @@ export default function App() {
           
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <div className="h-6 w-6 rounded bg-[#ff5f00] text-white flex items-center justify-center font-black text-xs">
-                SE
-              </div>
+              {appLogo ? (
+                <img 
+                  src={appLogo} 
+                  alt="Logo" 
+                  className="h-7 w-auto max-w-[85px] object-contain rounded-md"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="h-6 w-6 rounded bg-[#ff5f00] text-white flex items-center justify-center font-black text-xs">
+                  SE
+                </div>
+              )}
               <span className="font-display font-bold text-neutral-150 uppercase tracking-wider text-base">
                 SHRAWAN EFFECTS
               </span>
@@ -3852,18 +4308,26 @@ export default function App() {
       {/* MODAL: AUTHENTIC ROLE LOGIN DEMO MODAL */}
       {showLoginModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-neutral-950/70 backdrop-blur-xs transition-opacity" onClick={() => setShowLoginModal(false)} />
+          <div className="fixed inset-0 bg-neutral-950/70 backdrop-blur-xs transition-opacity" onClick={() => {
+            setShowLoginModal(false);
+            setAuthMode("login");
+            setLoginError("");
+          }} />
           
-          <div className="relative bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 border border-neutral-200 shadow-2xl animate-scale-up space-y-6 z-10">
+          <div className="relative bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 border border-neutral-200 shadow-2xl animate-scale-up space-y-6 z-10 text-left">
             <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="h-5 w-5 text-brand-red animate-pulse" />
+                <ShieldAlert className="h-5 w-5 text-[#ff5f00] animate-pulse" />
                 <h3 className="font-display font-black text-xl text-neutral-900 text-left">
-                  Secured Advisory System Auth
+                  {authMode === "login" ? "Secured Advisory System Auth" : "Restore Authority Access"}
                 </h3>
               </div>
               <button 
-                onClick={() => setShowLoginModal(false)}
+                onClick={() => {
+                  setShowLoginModal(false);
+                  setAuthMode("login");
+                  setLoginError("");
+                }}
                 className="text-neutral-400 hover:text-neutral-900 bg-neutral-100 hover:bg-neutral-200 p-1 rounded-full text-xs"
               >
                 <X className="h-4 w-4" />
@@ -3877,75 +4341,212 @@ export default function App() {
               </div>
             )}
 
-            <form onSubmit={handleLogin} className="space-y-4 text-left">
-              <div>
-                <label className="block text-xs font-bold text-neutral-600 uppercase tracking-wider mb-2.5">
-                  Enter Registered Wildlife Authority Email *
-                </label>
-                <input 
-                  type="email" 
-                  required
-                  placeholder="e.g. shrawaneffects@gmail.com"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="w-full bg-[#fcfcfb] border border-[#cccccc] focus:border-[#ff5f00] rounded-lg py-2.5 px-3 focus:outline-hidden text-sm font-semibold"
-                />
-              </div>
+            {authMode === "login" ? (
+              <form onSubmit={handleLogin} className="space-y-4 text-left">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-600 uppercase tracking-wider mb-2.5">
+                    Enter Registered Wildlife Authority Email *
+                  </label>
+                  <input 
+                    type="email" 
+                    required
+                    placeholder="e.g. shrawaneffects@gmail.com"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    className="w-full bg-[#fcfcfb] border border-[#cccccc] focus:border-[#ff5f00] rounded-lg py-2.5 px-3 focus:outline-hidden text-sm font-semibold"
+                  />
+                </div>
 
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="w-full bg-[#ff5f00] hover:bg-brand-orange border border-[#ff5f00] hover:border-brand-orange font-bold text-xs uppercase tracking-wider py-3 px-6 rounded-lg select-none transition-all"
-                >
-                  Confirm Authority & Authenticate
-                </button>
-              </div>
-            </form>
+                <div>
+                  <div className="flex justify-between items-center mb-2.5">
+                    <label className="block text-xs font-bold text-neutral-600 uppercase tracking-wider">
+                      Password *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode("restore");
+                        setRestoreEmail(loginEmail);
+                        setLoginError("");
+                      }}
+                      className="text-xs font-bold text-[#ff5f00] hover:text-[#e05400] transition-colors cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input 
+                      type="password" 
+                      required
+                      placeholder="Enter security password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      className="w-full bg-[#fcfcfb] border border-[#cccccc] focus:border-[#ff5f00] rounded-lg py-2.5 px-3 focus:outline-hidden text-sm font-semibold pr-10"
+                    />
+                    <Lock className="absolute right-3.5 top-3 h-4.5 w-4.5 text-neutral-450 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    className="w-full bg-[#ff5f00] hover:bg-[#e05400] border border-[#ff5f00] hover:border-[#e05400] text-white font-bold text-xs uppercase tracking-wider py-3 px-6 rounded-lg select-none transition-all cursor-pointer shadow-xs"
+                  >
+                    Confirm Authority & Authenticate
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleRestorePassword} className="space-y-4 text-left">
+                <div className="bg-blue-50 border border-blue-200 text-blue-850 p-3.5 rounded-lg text-xs leading-relaxed flex flex-col gap-1.5 font-medium">
+                  <div className="flex items-center gap-1.5 font-bold text-blue-900">
+                    <Smartphone className="h-4.5 w-4.5 text-blue-600 shrink-0" />
+                    Two-Factor Authenticator Recovery
+                  </div>
+                  <span>
+                    To restore authority access, confirm your email ID and input the 6-digit code linked to your authenticator app (seeded test accounts use verification code <span className="font-bold underline">123456</span>).
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-600 uppercase tracking-wider mb-2.5">
+                    Registered Email Address *
+                  </label>
+                  <input 
+                    type="email" 
+                    required
+                    placeholder="e.g. shrawaneffects@gmail.com"
+                    value={restoreEmail}
+                    onChange={(e) => setRestoreEmail(e.target.value)}
+                    className="w-full bg-[#fcfcfb] border border-[#cccccc] focus:border-[#ff5f00] rounded-lg py-2.5 px-3 focus:outline-hidden text-sm font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-600 uppercase tracking-wider mb-2.5">
+                    Authenticator 6-Digit Code *
+                  </label>
+                  <input 
+                    type="text" 
+                    required
+                    maxLength={6}
+                    placeholder="e.g. 123456"
+                    value={restoreCode}
+                    onChange={(e) => setRestoreCode(e.target.value.replace(/\D/g, ""))}
+                    className="w-full bg-[#fcfcfb] border border-[#cccccc] focus:border-[#ff5f00] rounded-lg py-2.5 px-3 focus:outline-hidden text-sm font-mono font-bold tracking-widest text-center"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-neutral-600 uppercase tracking-wider mb-2.5">
+                    Configure New Password *
+                  </label>
+                  <div className="relative">
+                    <input 
+                      type="password" 
+                      required
+                      placeholder="Establish a secure password"
+                      value={restoreNewPassword}
+                      onChange={(e) => setRestoreNewPassword(e.target.value)}
+                      className="w-full bg-[#fcfcfb] border border-[#cccccc] focus:border-[#ff5f00] rounded-lg py-2.5 px-3 focus:outline-hidden text-sm font-semibold pr-10"
+                    />
+                    <Lock className="absolute right-3.5 top-3 h-4.5 w-4.5 text-neutral-450 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div className="pt-2 flex flex-col gap-3">
+                  <button
+                    type="submit"
+                    className="w-full bg-[#ff5f00] hover:bg-[#e05400] border border-[#ff5f00] hover:border-[#e05400] text-white font-bold text-xs uppercase tracking-wider py-3 px-6 rounded-lg select-none transition-all cursor-pointer shadow-xs"
+                  >
+                    Restore Authority Access
+                  </button>
+                  
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("login");
+                      setLoginError("");
+                    }}
+                    className="w-full text-center text-xs font-bold text-neutral-500 hover:text-neutral-800 tracking-wider uppercase transition-colors py-1 cursor-pointer"
+                  >
+                    Back to Normal Sign-in
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* QUICK TESTING ACCESS CODES (Extremely helpful for role based evaluation) */}
             <div className="bg-neutral-50 rounded-xl p-4 border border-neutral-200/80">
               <span className="block text-[10px] uppercase font-black tracking-wider text-neutral-400 mb-2">
-                Role Testing Shortcut (Click key email to test permissions)
+                Authority Testing Accounts
               </span>
               <div className="space-y-2 text-xs">
                 <button 
                   onClick={() => {
-                    setLoginEmail("shrawaneffects@gmail.com");
-                    setTimeout(() => { triggerToast("Click 'Confirm Authority' button to confirm Admin access") }, 50);
+                    if (authMode === "login") {
+                      setLoginEmail("shrawaneffects@gmail.com");
+                      setLoginPassword("admin123");
+                      setTimeout(() => { triggerToast("Click 'Confirm Authority' button to log in") }, 50);
+                    } else {
+                      setRestoreEmail("shrawaneffects@gmail.com");
+                      setRestoreCode("123456");
+                      setTimeout(() => { triggerToast("Loaded Admin recovery info. Code is 123456") }, 50);
+                    }
                   }}
-                  className="w-full text-left bg-white border border-neutral-200 hover:border-[#ffc300] transition-colors p-2.5 rounded-lg flex items-center justify-between"
+                  className="w-full text-left bg-white border border-neutral-200 hover:border-[#ff9f66] transition-colors p-2.5 rounded-lg flex items-center justify-between cursor-pointer"
                 >
-                  <div>
+                  <div className="text-left">
                     <span className="block font-bold text-neutral-900 text-xs">shrawaneffects@gmail.com</span>
-                    <span className="block text-[9px] text-[#ff8c00] font-bold uppercase tracking-wider">Role: Administrator (Full Control)</span>
+                    <span className="block text-[9px] text-[#ff5f00] font-bold uppercase tracking-wider">
+                      Role: Admin (Pass: admin123 | MFA: 123456)
+                    </span>
                   </div>
                   <Check className="h-4 w-4 text-neutral-300" />
                 </button>
 
                 <button 
                   onClick={() => {
-                    setLoginEmail("flora.fauna@example.com");
-                    setTimeout(() => { triggerToast("Click 'Confirm Authority' button to login as Flora") }, 50);
+                    if (authMode === "login") {
+                      setLoginEmail("flora.fauna@example.com");
+                      setLoginPassword("author123");
+                      setTimeout(() => { triggerToast("Click 'Confirm Authority' button to log in") }, 50);
+                    } else {
+                      setRestoreEmail("flora.fauna@example.com");
+                      setRestoreCode("123456");
+                      setTimeout(() => { triggerToast("Loaded Author recovery info. Code is 123456") }, 50);
+                    }
                   }}
-                  className="w-full text-left bg-white border border-neutral-200 hover:border-[#ffc300] transition-colors p-2.5 rounded-lg flex items-center justify-between"
+                  className="w-full text-left bg-white border border-neutral-200 hover:border-[#ff9f66] transition-colors p-2.5 rounded-lg flex items-center justify-between cursor-pointer"
                 >
-                  <div>
+                  <div className="text-left">
                     <span className="block font-bold text-neutral-900 text-xs">flora.fauna@example.com</span>
-                    <span className="block text-[9px] text-brand-orange font-bold uppercase tracking-wider">Role: Author (Create & edit own research)</span>
+                    <span className="block text-[9px] text-green-600 font-bold uppercase tracking-wider">
+                      Role: Author (Pass: author123 | MFA: 123456)
+                    </span>
                   </div>
                   <Check className="h-4 w-4 text-neutral-300" />
                 </button>
 
                 <button 
                   onClick={() => {
-                    setLoginEmail("audrey@example.com");
-                    setTimeout(() => { triggerToast("Click 'Confirm Authority' button to login as Audrey") }, 50);
+                    if (authMode === "login") {
+                      setLoginEmail("audrey@example.com");
+                      setLoginPassword("reader123");
+                      setTimeout(() => { triggerToast("Click 'Confirm Authority' button to log in") }, 50);
+                    } else {
+                      setRestoreEmail("audrey@example.com");
+                      setRestoreCode("123456");
+                      setTimeout(() => { triggerToast("Loaded Reader recovery info. Code is 123456") }, 50);
+                    }
                   }}
-                  className="w-full text-left bg-white border border-neutral-200 hover:border-[#ffc300] transition-colors p-2.5 rounded-lg flex items-center justify-between"
+                  className="w-full text-left bg-white border border-neutral-200 hover:border-[#ff9f66] transition-colors p-2.5 rounded-lg flex items-center justify-between cursor-pointer"
                 >
-                  <div>
+                  <div className="text-left">
                     <span className="block font-bold text-neutral-900 text-xs">audrey@example.com</span>
-                    <span className="block text-[9px] text-blue-600 font-bold uppercase tracking-wider">Role: Viewer (Read-only / Leave remarks)</span>
+                    <span className="block text-[9px] text-blue-600 font-bold uppercase tracking-wider">
+                      Role: Reader (Pass: reader123 | MFA: 123456)
+                    </span>
                   </div>
                   <Check className="h-4 w-4 text-neutral-300" />
                 </button>
@@ -4039,13 +4640,53 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-neutral-500 font-bold mb-1 uppercase tracking-wider">Cover Image URL link</label>
-                  <input 
-                    type="url" 
-                    placeholder="https://images.unsplash.com/photo-..."
-                    value={postForm.coverImage}
-                    onChange={(e) => setPostForm({ ...postForm, coverImage: e.target.value })}
-                    className="w-full bg-[#fdfdfb] border border-neutral-300 rounded-lg py-2 px-3 focus:outline-hidden focus:border-[#ff5f00] text-sm truncate"
-                  />
+                  <div className="flex gap-2">
+                    <input 
+                      type="url" 
+                      placeholder="https://images.unsplash.com/photo-..."
+                      value={postForm.coverImage}
+                      onChange={(e) => setPostForm({ ...postForm, coverImage: e.target.value })}
+                      className="flex-1 bg-[#fdfdfb] border border-neutral-300 rounded-lg py-2 px-3 focus:outline-hidden focus:border-[#ff5f00] text-xs truncate"
+                    />
+                    <label className="relative flex items-center justify-center py-2 px-4 bg-[#ff5f00] hover:bg-[#ff8c00] text-white rounded-lg text-xs font-bold cursor-pointer transition shrink-0 select-none">
+                      <span>Upload 📁</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            const file = e.target.files[0];
+                            const formData = new FormData();
+                            formData.append("file", file);
+                            try {
+                              triggerToast("Uploading cover image...");
+                              const headers = {} as any;
+                              if (activeUser) {
+                                headers["x-user-id"] = activeUser.id;
+                              }
+                              const res = await fetch("/api/upload", {
+                                method: "POST",
+                                headers,
+                                body: formData
+                              });
+                              if (res.ok) {
+                                const data = await res.json();
+                                setPostForm((prev) => ({ ...prev, coverImage: data.url }));
+                                triggerToast("Cover image successfully uploaded and populated!");
+                                fetchMedia(); // Refresh background media list
+                              } else {
+                                const err = await res.json();
+                                triggerToast(`Upload failed: ${err.error || "Unknown error"}`);
+                              }
+                            } catch (err: any) {
+                              triggerToast(`Upload error: ${err.message}`);
+                            }
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-neutral-500 font-bold mb-1 uppercase tracking-wider text-brand-orange">Cover Image Alt Text *</label>
@@ -4220,8 +4861,16 @@ export default function App() {
 
                 <div className="pt-2">
                   <RealTimeSEOChecklist 
-                    score={calculatePostSEO(postForm).score} 
-                    items={calculatePostSEO(postForm).items} 
+                    score={calculatePostSEO(postForm, {
+                      incomingCount: editPostId ? (siteLinkAnalysis[editPostId]?.incomingCount || 0) : 0,
+                      outgoingCount: (typeof parseLinksFromHtml === 'function') ? parseLinksFromHtml(postForm.content).length : 0,
+                      isOrphan: editPostId ? (siteLinkAnalysis[editPostId]?.isOrphan ?? true) : true
+                    }).score} 
+                    items={calculatePostSEO(postForm, {
+                      incomingCount: editPostId ? (siteLinkAnalysis[editPostId]?.incomingCount || 0) : 0,
+                      outgoingCount: (typeof parseLinksFromHtml === 'function') ? parseLinksFromHtml(postForm.content).length : 0,
+                      isOrphan: editPostId ? (siteLinkAnalysis[editPostId]?.isOrphan ?? true) : true
+                    }).items} 
                     compact={true} 
                   />
                 </div>
@@ -4331,13 +4980,53 @@ export default function App() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-neutral-500 dark:text-neutral-400 font-bold mb-1 uppercase tracking-wider text-[10px]">Illustration / Cover Image URL link</label>
-                  <input 
-                    type="url" 
-                    placeholder="https://images.unsplash.com/photo-..."
-                    value={projectForm.image}
-                    onChange={(e) => setProjectForm({ ...projectForm, image: e.target.value })}
-                    className="w-full bg-[#fdfdfb] dark:bg-[#232521] border border-neutral-300 dark:border-neutral-700 rounded-lg py-2 px-3 text-sm focus:outline-hidden focus:border-[#ff5f00] dark:text-neutral-200 truncate"
-                  />
+                  <div className="flex gap-2">
+                    <input 
+                      type="url" 
+                      placeholder="https://images.unsplash.com/photo-..."
+                      value={projectForm.image}
+                      onChange={(e) => setProjectForm({ ...projectForm, image: e.target.value })}
+                      className="flex-1 bg-[#fdfdfb] dark:bg-[#232521] border border-neutral-300 dark:border-neutral-700 rounded-lg py-2 px-3 text-xs focus:outline-hidden focus:border-[#ff5f00] dark:text-neutral-200 truncate"
+                    />
+                    <label className="relative flex items-center justify-center py-2 px-4 bg-[#ff5f00] hover:bg-[#ff8c00] text-white rounded-lg text-xs font-bold cursor-pointer transition shrink-0 select-none">
+                      <span>Upload 📁</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            const file = e.target.files[0];
+                            const formData = new FormData();
+                            formData.append("file", file);
+                            try {
+                              triggerToast("Uploading project image...");
+                              const headers = {} as any;
+                              if (activeUser) {
+                                headers["x-user-id"] = activeUser.id;
+                              }
+                              const res = await fetch("/api/upload", {
+                                method: "POST",
+                                headers,
+                                body: formData
+                              });
+                              if (res.ok) {
+                                const data = await res.json();
+                                setProjectForm((prev) => ({ ...prev, image: data.url }));
+                                triggerToast("Project image successfully uploaded and populated!");
+                                fetchMedia(); // Refresh background media list
+                              } else {
+                                const err = await res.json();
+                                triggerToast(`Upload failed: ${err.error || "Unknown error"}`);
+                              }
+                            } catch (err: any) {
+                              triggerToast(`Upload error: ${err.message}`);
+                            }
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-neutral-500 dark:text-neutral-450 font-bold mb-1 uppercase tracking-wider text-[10px] text-brand-orange">Project Showcase Alt Text *</label>
@@ -4447,8 +5136,16 @@ export default function App() {
 
               <div className="pt-2">
                 <RealTimeSEOChecklist 
-                  score={calculateProjectSEO(projectForm).score} 
-                  items={calculateProjectSEO(projectForm).items} 
+                  score={calculateProjectSEO(projectForm, {
+                    incomingCount: editProjectId ? (siteLinkAnalysis[editProjectId]?.incomingCount || 0) : 0,
+                    outgoingCount: (typeof parseLinksFromHtml === 'function') ? parseLinksFromHtml(projectForm.description || "").length : 0,
+                    isOrphan: editProjectId ? (siteLinkAnalysis[editProjectId]?.isOrphan ?? true) : true
+                  }).score} 
+                  items={calculateProjectSEO(projectForm, {
+                    incomingCount: editProjectId ? (siteLinkAnalysis[editProjectId]?.incomingCount || 0) : 0,
+                    outgoingCount: (typeof parseLinksFromHtml === 'function') ? parseLinksFromHtml(projectForm.description || "").length : 0,
+                    isOrphan: editProjectId ? (siteLinkAnalysis[editProjectId]?.isOrphan ?? true) : true
+                  }).items} 
                   title="Project SEO Indicator Checklist"
                   compact={true} 
                 />
@@ -4474,115 +5171,7 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. PREMIUM INTERACTIVE floating support CHAT Support WIDGET Bubble */}
-      <div className="fixed bottom-6 right-6 z-50 font-sans flex flex-col items-end">
-        {isChatOpen && (
-          <div className="w-80 sm:w-96 h-[460px] bg-white dark:bg-[#1a1b18] border-2 border-neutral-200 dark:border-[#ff5f00] rounded-2xl shadow-2xl flex flex-col mb-4 overflow-hidden animate-slide-up">
-            {/* Header section with live signal active pulsator */}
-            <div className="bg-[#ff5f00] text-white p-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="relative">
-                  <div className="h-2.5 w-2.5 rounded-full bg-emerald-400 block shadow-sm animate-ping absolute inset-0"></div>
-                  <div className="h-2.5 w-2.5 rounded-full bg-emerald-500 block shadow-sm relative"></div>
-                </div>
-                <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider">Ecosystem Advisor</h3>
-                  <span className="block text-[9px] text-white/80 -mt-0.5 font-bold">SAVANNAH LIVE TELEMETRY</span>
-                </div>
-              </div>
-              <button 
-                onClick={() => setIsChatOpen(false)}
-                className="text-white hover:text-neutral-200 p-1 rounded-full transition-colors cursor-pointer"
-              >
-                <X className="h-4.5 w-4.5" />
-              </button>
-            </div>
 
-            {/* Support feed chat timeline view */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FFFEF2]/40 dark:bg-neutral-900 scroll-smooth">
-              {chatMessages.map((msg, index) => (
-                <div 
-                  key={index}
-                  className={`flex flex-col max-w-[85%] ${msg.sender === "user" ? "ml-auto items-end" : "mr-auto items-start"}`}
-                >
-                  <div className={`p-3 rounded-xl text-xs leading-relaxed ${
-                    msg.sender === "user" 
-                      ? "bg-[#ff5f00] text-white rounded-br-none" 
-                      : "bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-250 rounded-bl-none"
-                  }`}>
-                    {msg.text}
-                  </div>
-                  <span className="text-[9px] text-neutral-400 font-mono mt-0.5">{msg.timestamp}</span>
-                </div>
-              ))}
-              
-              {isTyping && (
-                <div className="flex items-center gap-1.5 text-neutral-400 font-bold text-[10px] pl-1 py-1">
-                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-400 animate-bounce"></span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-400 animate-bounce delay-150"></span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-400 animate-bounce delay-300"></span>
-                  <span>Savannah Agent is drafting response...</span>
-                </div>
-              )}
-            </div>
-
-            {/* Quick action helper trigger inputs */}
-            <div className="px-3.5 py-1.5 bg-neutral-50 dark:bg-[#232521] border-t border-neutral-100 dark:border-neutral-850 flex items-center gap-1.5 overflow-x-auto select-none no-scrollbar shrink-0">
-              <button
-                onClick={() => {
-                  setChatInput("Where can I explore biodiversity projects?");
-                }}
-                className="text-[9px] font-extrabold uppercase py-1 px-2.5 rounded-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-350 hover:border-[#ff5f00] hover:text-[#ff5f00] transition-colors shrink-0 cursor-pointer"
-              >
-                Projects info
-              </button>
-              <button
-                onClick={() => {
-                  setChatInput("How can I become an Author and publish carbon papers?");
-                }}
-                className="text-[9px] font-extrabold uppercase py-1 px-2.5 rounded-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-350 hover:border-[#ff5f00] hover:text-[#ff5f00] transition-colors shrink-0 cursor-pointer"
-              >
-                Author access
-              </button>
-              <button
-                onClick={() => {
-                  setChatInput("Sensor array check status");
-                }}
-                className="text-[9px] font-extrabold uppercase py-1 px-2.5 rounded-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-350 hover:border-[#ff5f00] hover:text-[#ff5f00] transition-colors shrink-0 cursor-pointer"
-              >
-                Sensor metrics
-              </button>
-            </div>
-
-            {/* Chat prompt form */}
-            <form onSubmit={handleSendChatMessage} className="p-3 border-t border-neutral-150 dark:border-neutral-850 flex items-center gap-2 bg-white dark:bg-[#1a1b18] shrink-0">
-              <input 
-                type="text"
-                placeholder="Ask Shrawan Effects live support..."
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                className="flex-1 bg-neutral-50 dark:bg-neutral-850 border border-neutral-250 dark:border-neutral-700 rounded-lg py-1.5 px-3 text-xs focus:outline-hidden focus:border-[#ff5f00] dark:text-neutral-200"
-              />
-              <button
-                type="submit"
-                className="bg-[#ff5f00] text-white p-1.5 rounded-lg hover:bg-[#ff8c00] active:scale-95 transition-transform cursor-pointer"
-                title="Send Transmission"
-              >
-                <Send className="h-4 w-4" />
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* Floating Toggle Button */}
-        <button
-          onClick={() => setIsChatOpen(!isChatOpen)}
-          className="bg-[#ff5f00] text-white p-4 rounded-full shadow-2xl flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-105 active:scale-95 group"
-          title="Contact Shrawan Effects Support"
-        >
-          {isChatOpen ? <X className="h-6 w-6" /> : <MessageSquare className="h-6 w-6 group-hover:animate-wiggle animate-pulse" />}
-        </button>
-      </div>
 
       {/* FLOATING ADMIN STATUS & SOCIALS POPUP */}
       <div className="fixed bottom-6 right-6 z-45 flex flex-col items-end">
@@ -4605,8 +5194,14 @@ export default function App() {
           /* Expanded Card */
           <div className="bg-white dark:bg-[#151614] border-2 border-[#ff5f00] rounded-3xl w-80 sm:w-96 p-5 sm:p-6 shadow-2xl text-neutral-900 dark:text-white space-y-4 animate-slide-up relative">
             <button 
-              onClick={() => setShowAdminStatusPopup(false)}
-              className="absolute top-4 right-4 text-neutral-400 hover:text-[#ff5f00] bg-neutral-100 dark:bg-neutral-800 p-1 rounded-full transition-colors"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowAdminStatusPopup(false);
+              }}
+              className="absolute top-4 right-4 z-20 text-neutral-500 hover:text-[#ff5f00] hover:bg-neutral-200 dark:hover:bg-neutral-700 bg-neutral-150 dark:bg-neutral-800 p-1.5 rounded-full transition-all duration-200 cursor-pointer flex items-center justify-center shadow-xs"
+              title="Close Admin Availability Desk"
+              aria-label="Close"
             >
               <X className="h-4 w-4" />
             </button>
@@ -4722,6 +5317,150 @@ export default function App() {
                         placeholder="Dynamic message for other readers..."
                         className="w-full bg-neutral-100 dark:bg-[#2a2c28] border border-neutral-300 dark:border-neutral-700 rounded-lg p-2 text-xs font-sans focus:outline-hidden focus:border-[#ff5f00] text-neutral-850 dark:text-neutral-200"
                       />
+                    </div>
+
+                    {/* EDIT APP ASSETS / BRANDING */}
+                    <div className="space-y-2.5 border-t border-neutral-150 dark:border-neutral-850 pt-3 text-left">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[10px] uppercase font-bold text-[#ff5f00] tracking-wider">App Branding & Assets</label>
+                        {(appLogo || appFavicon) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppLogo("");
+                              setAppFavicon("");
+                              localStorage.removeItem("app_logo");
+                              localStorage.removeItem("app_favicon");
+                              triggerToast("Branding assets reset to defaults.");
+                            }}
+                            className="text-[9px] hover:underline text-red-500 font-bold uppercase transition cursor-pointer"
+                          >
+                            Reset ✕
+                          </button>
+                        )}
+                      </div>
+
+                      {/* 1. APP LOGO ASSET */}
+                      <div className="space-y-1 bg-neutral-50 dark:bg-neutral-850 p-2 rounded-xl border border-neutral-150 dark:border-neutral-800">
+                        <span className="block text-[9px] font-black uppercase text-neutral-500 tracking-wider">Dynamic App Logo</span>
+                        
+                        {/* Preview */}
+                        <div className="flex items-center gap-2 mb-1.5 p-1 bg-white dark:bg-[#1a1b18] rounded border border-neutral-150 dark:border-neutral-800 max-w-max">
+                          {appLogo ? (
+                            <img src={appLogo} alt="Logo Prev" className="h-8 max-w-[80px] object-contain rounded" />
+                          ) : (
+                            <div className="h-8 w-8 rounded bg-[#ff5f00] text-white flex items-center justify-center font-black text-xs">SE</div>
+                          )}
+                          <span className="text-[9px] text-neutral-400 italic">Header & Footer View</span>
+                        </div>
+
+                        {/* File Upload / Selector */}
+                        <div className="flex items-center gap-1">
+                          <label className="flex-1 bg-white hover:bg-neutral-100 dark:bg-[#1a1b18] dark:hover:bg-neutral-800 border border-dashed border-neutral-300 dark:border-neutral-700 text-[10px] font-bold p-1 px-2.5 rounded-md cursor-pointer text-center text-neutral-600 dark:text-neutral-400 transition-colors flex items-center justify-center gap-1 active:scale-95">
+                            <Upload className="h-3 w-3 text-[#ff5f00]" />
+                            <span>Upload Logo Image</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const reader = new FileReader();
+                                  reader.onloadend = () => {
+                                    const base64 = reader.result as string;
+                                    setAppLogo(base64);
+                                    try {
+                                      localStorage.setItem("app_logo", base64);
+                                      triggerToast("Logo uploaded and updated successfully!");
+                                    } catch (_) {
+                                      triggerToast("File too large, please enter an image URL instead.");
+                                    }
+                                  };
+                                  reader.readAsDataURL(file);
+                                }
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+
+                        {/* Direct URL input */}
+                        <div className="mt-1 flex items-center gap-1 bg-neutral-200/50 dark:bg-[#1f201d] rounded-md p-1 border border-neutral-300/30">
+                          <span className="text-[9px] font-bold text-neutral-400">URL:</span>
+                          <input
+                            type="text"
+                            value={appLogo}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAppLogo(val);
+                              localStorage.setItem("app_logo", val);
+                            }}
+                            placeholder="Or paste URL..."
+                            className="bg-transparent text-[10px] font-sans flex-grow focus:outline-hidden text-neutral-850 dark:text-neutral-200 p-0.5"
+                          />
+                        </div>
+                      </div>
+
+                      {/* 2. FAVICON ASSET */}
+                      <div className="space-y-1 bg-neutral-50 dark:bg-neutral-850 p-2 rounded-xl border border-neutral-150 dark:border-neutral-800">
+                        <span className="block text-[9px] font-black uppercase text-neutral-500 tracking-wider">Dynamic browser Favicon</span>
+                        
+                        {/* Preview */}
+                        <div className="flex items-center gap-2 mb-1.5 p-1 bg-white dark:bg-[#1a1b18] rounded border border-neutral-150 dark:border-neutral-800 max-w-max">
+                          {appFavicon ? (
+                            <img src={appFavicon} alt="Favicon Prev" className="h-5 w-5 object-contain rounded" />
+                          ) : (
+                            <div className="h-5 w-5 rounded bg-[#ff5f00] text-white flex items-center justify-center font-black text-[9px]">SE</div>
+                          )}
+                          <span className="text-[9px] text-neutral-400 italic">Browser Tab Icon</span>
+                        </div>
+
+                        {/* File Upload / Selector */}
+                        <div className="flex items-center gap-1">
+                          <label className="flex-1 bg-white hover:bg-neutral-100 dark:bg-[#1a1b18] dark:hover:bg-neutral-800 border border-dashed border-neutral-300 dark:border-neutral-700 text-[10px] font-bold p-1 px-2.5 rounded-md cursor-pointer text-center text-neutral-600 dark:text-neutral-400 transition-colors flex items-center justify-center gap-1 active:scale-95">
+                            <Upload className="h-3 w-3 text-[#ff5f00]" />
+                            <span>Upload Favicon File</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const reader = new FileReader();
+                                  reader.onloadend = () => {
+                                    const base64 = reader.result as string;
+                                    setAppFavicon(base64);
+                                    try {
+                                      localStorage.setItem("app_favicon", base64);
+                                      triggerToast("Favicon uploaded and updated successfully!");
+                                    } catch (_) {
+                                      triggerToast("Favicon too large, please enter an image URL instead.");
+                                    }
+                                  };
+                                  reader.readAsDataURL(file);
+                                }
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+
+                        {/* Direct URL input */}
+                        <div className="mt-1 flex items-center gap-1 bg-neutral-200/50 dark:bg-[#1f201d] rounded-md p-1 border border-neutral-300/30">
+                          <span className="text-[9px] font-bold text-neutral-400">URL:</span>
+                          <input
+                            type="text"
+                            value={appFavicon}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAppFavicon(val);
+                              localStorage.setItem("app_favicon", val);
+                            }}
+                            placeholder="Or paste URL..."
+                            className="bg-transparent text-[10px] font-sans flex-grow focus:outline-hidden text-neutral-850 dark:text-neutral-200 p-0.5"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* Dynamic Social Links URLs */}

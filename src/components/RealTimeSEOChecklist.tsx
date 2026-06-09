@@ -27,7 +27,7 @@ export const calculatePostSEO = (post: {
   category: string;
   metaTitle: string;
   metaDescription: string;
-}): AuditResult => {
+}, linksSummary?: { incomingCount: number; outgoingCount: number; isOrphan: boolean }): AuditResult => {
   const items: ChecklistItem[] = [];
 
   // Title check
@@ -110,6 +110,29 @@ export const calculatePostSEO = (post: {
     scoreValue: 10,
   });
 
+  // Yoast SEO Link Analysis
+  if (linksSummary) {
+    items.push({
+      id: "link-outgoing",
+      label: "Yoast SEO: Outgoing Internal Links",
+      passed: linksSummary.outgoingCount > 0,
+      hint: linksSummary.outgoingCount > 0 
+        ? `Great job! You have added ${linksSummary.outgoingCount} outgoing internal link(s) to this post.` 
+        : "No outgoing internal links found. Link to other relevant articles or categories to build a healthy site structure.",
+      scoreValue: 15,
+    });
+
+    items.push({
+      id: "link-incoming",
+      label: "Yoast SEO: Incoming Links (Orphan Status)",
+      passed: !linksSummary.isOrphan,
+      hint: !linksSummary.isOrphan 
+        ? `Beautiful! This post has ${linksSummary.incomingCount} incoming link(s) pointing to it from elsewhere.` 
+        : "Orphaned Content Warning: No other page or post points to this article. Create links to it from your pages or other posts.",
+      scoreValue: 15,
+    });
+  }
+
   const totalPointsMax = items.reduce((sum, item) => sum + item.scoreValue, 0);
   const earnedPoints = items.filter((i) => i.passed).reduce((sum, item) => sum + item.scoreValue, 0);
   const score = Math.round((earnedPoints / totalPointsMax) * 100);
@@ -124,7 +147,7 @@ export const calculateProjectSEO = (project: {
   image: string;
   imageAlt: string;
   category: string;
-}): AuditResult => {
+}, linksSummary?: { incomingCount: number; outgoingCount: number; isOrphan: boolean }): AuditResult => {
   const items: ChecklistItem[] = [];
 
   const titleLen = project.title.trim().length;
@@ -163,6 +186,29 @@ export const calculateProjectSEO = (project: {
     scoreValue: 20,
   });
 
+  // Yoast SEO Link Analysis
+  if (linksSummary) {
+    items.push({
+      id: "link-outgoing",
+      label: "Yoast SEO: Outgoing Internal Links",
+      passed: linksSummary.outgoingCount > 0,
+      hint: linksSummary.outgoingCount > 0 
+        ? `Great! You have ${linksSummary.outgoingCount} outgoing link(s) inside this project description.` 
+        : "No outgoing links. Boost credibility by linking to other research portals or relative pages.",
+      scoreValue: 15,
+    });
+
+    items.push({
+      id: "link-incoming",
+      label: "Yoast SEO: Incoming Links (Orphan Status)",
+      passed: !linksSummary.isOrphan,
+      hint: !linksSummary.isOrphan 
+        ? `Excellent! This project has ${linksSummary.incomingCount} incoming links pointing to it.` 
+        : "Orphaned Project Check: No other node points to this showcase template. Link to it from a blog or page to allow indexation.",
+      scoreValue: 15,
+    });
+  }
+
   const totalPointsMax = items.reduce((sum, item) => sum + item.scoreValue, 0);
   const earnedPoints = items.filter((i) => i.passed).reduce((sum, item) => sum + item.scoreValue, 0);
   const score = Math.round((earnedPoints / totalPointsMax) * 100);
@@ -171,7 +217,7 @@ export const calculateProjectSEO = (project: {
 };
 
 // 3. Page content score calculator
-export const calculatePageSEO = (pageKey: string, content: string): AuditResult => {
+export const calculatePageSEO = (pageKey: string, content: string, linksSummary?: { incomingCount: number; outgoingCount: number; isOrphan: boolean }): AuditResult => {
   const items: ChecklistItem[] = [];
 
   const size = (content || "").trim().length;
@@ -203,6 +249,29 @@ export const calculatePageSEO = (pageKey: string, content: string): AuditResult 
     hint: `${imageTags} images found, ${imageAltTags} matches have Alt tags. Ensure every inline raw img markup maintains the 'alt=\"...\"' description attribute.`,
     scoreValue: 40,
   });
+
+  // Yoast SEO Link Analysis
+  if (linksSummary) {
+    items.push({
+      id: "link-outgoing",
+      label: "Yoast SEO: Outgoing Internal Links",
+      passed: linksSummary.outgoingCount > 0,
+      hint: linksSummary.outgoingCount > 0 
+        ? `Superb! Your page has ${linksSummary.outgoingCount} dynamic links connecting readers to other sections.` 
+        : "No outgoing internal links. Build connectivity by linking to services or posts in your content.",
+      scoreValue: 15,
+    });
+
+    items.push({
+      id: "link-incoming",
+      label: "Yoast SEO: Incoming Links (Orphan Status)",
+      passed: !linksSummary.isOrphan,
+      hint: !linksSummary.isOrphan 
+        ? `Great! This page has ${linksSummary.incomingCount} incoming links pointing to it.` 
+        : "Orphaned Page: No other page or article links to this section. Link to it from the homepage or navigation widgets.",
+      scoreValue: 15,
+    });
+  }
 
   const totalPointsMax = items.reduce((sum, item) => sum + item.scoreValue, 0);
   const earnedPoints = items.filter((i) => i.passed).reduce((sum, item) => sum + item.scoreValue, 0);

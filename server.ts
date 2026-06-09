@@ -4,10 +4,36 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { initialUsers, initialPosts, initialComments, initialProjects, initialServices, initialWebStories } from "./src/data/initialData";
 import { initialPageContents } from "./src/data/pageInitialData";
-import { BlogPost, Comment, ContactMessage, Project, Service, User, AnalyticsSummary } from "./src/types";
+import { BlogPost, Comment, ContactMessage, Project, Service, User, AnalyticsSummary, WebStory } from "./src/types";
 
 const PORT = 3000;
 const DB_FILE = path.join(process.cwd(), "src", "data", "db.json");
+
+import multer from "multer";
+
+const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    const base = path.basename(file.originalname, ext).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    cb(null, `${base || "file"}-${uniqueSuffix}${ext}`);
+  }
+});
+
+const upload = multer({
+  storage: storage,
+  limits: {
+    fileSize: 100 * 1024 * 1024 // 100MB limit for video support
+  }
+});
 
 // Ensure data directory exists
 const dataDir = path.dirname(DB_FILE);
@@ -42,6 +68,7 @@ interface DatabaseSchema {
   contactMessages: ContactMessage[];
   pages?: Record<string, string>;
   categories?: Category[];
+  stories?: WebStory[];
 }
 
 let db: DatabaseSchema = {
@@ -52,7 +79,8 @@ let db: DatabaseSchema = {
   services: initialServices,
   contactMessages: [],
   pages: initialPageContents,
-  categories: initialCategories
+  categories: initialCategories,
+  stories: initialWebStories
 };
 
 if (fs.existsSync(DB_FILE)) {
@@ -61,6 +89,35 @@ if (fs.existsSync(DB_FILE)) {
     db = JSON.parse(raw);
     console.log("Loaded existing local JSON database.");
     let needsWrite = false;
+
+    // Migrate existing database users to have passwords and authenticator codes if they are missing
+    let updatedUsers = false;
+    db.users = db.users.map(user => {
+      const initial = initialUsers.find(u => u.email.toLowerCase() === user.email.toLowerCase());
+      if (initial) {
+        if (!user.password && initial.password) {
+          user.password = initial.password;
+          updatedUsers = true;
+        }
+        if (!user.authenticatorCode && initial.authenticatorCode) {
+          user.authenticatorCode = initial.authenticatorCode;
+          updatedUsers = true;
+        }
+      } else {
+        if (!user.password) {
+          user.password = "reader123";
+          user.authenticatorCode = "123456";
+          updatedUsers = true;
+        }
+      }
+      return user;
+    });
+
+    if (updatedUsers) {
+      needsWrite = true;
+      console.log("Migrated user passwords and authenticator codes.");
+    }
+
     if (!db.pages || Object.keys(db.pages).length === 0) {
       db.pages = initialPageContents;
       needsWrite = true;
@@ -70,6 +127,11 @@ if (fs.existsSync(DB_FILE)) {
       db.categories = [...initialCategories];
       needsWrite = true;
       console.log("Bootstrapped missing categories to db.json.");
+    }
+    if (!db.stories || db.stories.length === 0) {
+      db.stories = [...initialWebStories];
+      needsWrite = true;
+      console.log("Bootstrapped missing stories to db.json.");
     }
     if (needsWrite) {
       fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
@@ -82,6 +144,7 @@ if (fs.existsSync(DB_FILE)) {
   console.log("No local JSON database found. Bootstrapping with initial visual data.");
   if (!db.pages) db.pages = initialPageContents;
   if (!db.categories) db.categories = [...initialCategories];
+  if (!db.stories) db.stories = [...initialWebStories];
   fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
 }
 
@@ -96,6 +159,7 @@ function saveDb() {
 async function startServer() {
   const app = express();
   app.use(express.json());
+  app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
   // API Middleware to authorize requests based on a token or user header
   app.use((req, res, next) => {
@@ -111,9 +175,94 @@ async function startServer() {
   });
 
   // API Endpoints
+  // 0. Media Library & File Upload APIs
+  app.get("/api/media", (req, res) => {
+    try {
+      if (!fs.existsSync(UPLOADS_DIR)) {
+        res.json([]);
+        return;
+      }
+      const files = fs.readdirSync(UPLOADS_DIR);
+      const list = files.map(file => {
+        const filePath = path.join(UPLOADS_DIR, file);
+        const stats = fs.statSync(filePath);
+        const ext = path.extname(file).toLowerCase();
+        
+        let type = "other";
+        if ([".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"].includes(ext)) {
+          type = "image";
+        } else if ([".mp4", ".mov", ".avi", ".mkv", ".webm"].includes(ext)) {
+          type = "video";
+        } else if ([".mp3", ".wav", ".ogg", ".m4a"].includes(ext)) {
+          type = "audio";
+        } else if ([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".txt"].includes(ext)) {
+          type = "document";
+        }
+
+        return {
+          name: file,
+          url: `/uploads/${file}`,
+          size: stats.size,
+          type,
+          createdAt: stats.birthtime
+        };
+      });
+      
+      // Sort newest first
+      list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      res.json(list);
+    } catch (err) {
+      res.status(500).json({ error: "Failed to read media directory" });
+    }
+  });
+
+  app.post("/api/upload", upload.single("file"), (req, res) => {
+    const user = (req as any).user;
+    if (!user || (user.role !== "admin" && user.role !== "author")) {
+      res.status(403).json({ error: "Only admins and authors can upload files" });
+      return;
+    }
+
+    if (!req.file) {
+      res.status(400).json({ error: "No file was attached to the request" });
+      return;
+    }
+
+    res.json({
+      success: true,
+      name: req.file.filename,
+      url: `/uploads/${req.file.filename}`,
+      size: req.file.size,
+      mimetype: req.file.mimetype
+    });
+  });
+
+  app.delete("/api/media/:name", (req, res) => {
+    const user = (req as any).user;
+    if (!user || user.role !== "admin") {
+      res.status(403).json({ error: "Only admins can delete files from the media library" });
+      return;
+    }
+
+    const { name } = req.params;
+    const safeName = path.basename(name);
+    const filePath = path.join(UPLOADS_DIR, safeName);
+
+    if (fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+        res.json({ success: true, message: "File deleted successfully" });
+      } catch (err) {
+        res.status(500).json({ error: "Failed to delete file from disk" });
+      }
+    } else {
+      res.status(404).json({ error: "File not found" });
+    }
+  });
+
   // 1. Authentication
   app.post("/api/auth/login", (req, res) => {
-    const { email } = req.body;
+    const { email, password } = req.body;
     if (!email) {
       res.status(400).json({ error: "Email is required" });
       return;
@@ -130,20 +279,55 @@ async function startServer() {
       const role = isCustomAdmin ? "admin" : isAuthorDomain ? "author" : "reader";
       const username = email.split("@")[0];
       const capitalizedUsername = username.charAt(0).toUpperCase() + username.slice(1);
+      const defaultPass = role === "admin" ? "admin123" : role === "author" ? "author123" : "reader123";
       
       user = {
         id: "user-" + Date.now(),
         username: capitalizedUsername,
         email: normalEmail,
         role: role,
-        avatar: `https://images.unsplash.com/photo-${role === 'admin' ? '1507003211169-0a1dd7228f2d' : role === 'author' ? '1534528741775-53994a69daeb' : '1494790108377-be9c29b29330'}?auto=format&fit=crop&w=150&h=150&q=80`
+        avatar: `https://images.unsplash.com/photo-${role === 'admin' ? '1507003211169-0a1dd7228f2d' : role === 'author' ? '1534528741775-53994a69daeb' : '1494790108377-be9c29b29330'}?auto=format&fit=crop&w=150&h=150&q=80`,
+        password: defaultPass,
+        authenticatorCode: "123456"
       };
       
       db.users.push(user);
       saveDb();
     }
 
+    // Check password if user has password set
+    if (user.password && user.password !== password) {
+      res.status(401).json({ error: "Invalid password for this registered authority." });
+      return;
+    }
+
     res.json({ user });
+  });
+
+  app.post("/api/auth/restore-password", (req, res) => {
+    const { email, authenticatorCode, newPassword } = req.body;
+    if (!email || !authenticatorCode || !newPassword) {
+      res.status(400).json({ error: "Email, Authenticator Code, and New Password are required" });
+      return;
+    }
+
+    const normalEmail = email.trim().toLowerCase();
+    const user = db.users.find(u => u.email.toLowerCase() === normalEmail);
+
+    if (!user) {
+      res.status(404).json({ error: "Registered email not found." });
+      return;
+    }
+
+    if (user.authenticatorCode !== authenticatorCode.trim()) {
+      res.status(401).json({ error: "Invalid authenticator code." });
+      return;
+    }
+
+    user.password = newPassword;
+    saveDb();
+
+    res.json({ success: true, message: "Password successfully restored. You can now log in!" });
   });
 
   // 2. Blog Posts
@@ -675,8 +859,147 @@ async function startServer() {
     res.json(db.services);
   });
 
+  // 11. Web Stories CRUD
   app.get("/api/stories", (req, res) => {
-    res.json(initialWebStories);
+    if (!db.stories) {
+      db.stories = [...initialWebStories];
+      saveDb();
+    }
+    res.json(db.stories);
+  });
+
+  app.get("/api/stories/:id", (req, res) => {
+    const { id } = req.params;
+    const story = db.stories?.find(s => s.id === id || s.slug === id);
+    if (!story) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+    res.json(story);
+  });
+
+  app.post("/api/stories", (req, res) => {
+    const user = (req as any).user;
+    if (!user || (user.role !== "admin" && user.role !== "author")) {
+      res.status(403).json({ error: "Only administrators and authors can create stories" });
+      return;
+    }
+
+    const { title, coverImage, description, publisher, publisherLogo, publishedDate, pages } = req.body;
+    if (!title || !coverImage) {
+      res.status(400).json({ error: "Title and Cover Image are required fields" });
+      return;
+    }
+
+    const id = `ws-${Date.now()}`;
+    const slug = generateSlug(title);
+    
+    const newStory: WebStory = {
+      id,
+      title,
+      coverImage,
+      description: description || "",
+      publisher: publisher || "Shrawan Effects Flora Unit",
+      publisherLogo: publisherLogo || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=100&h=100&q=80",
+      publishedDate: publishedDate || new Date().toISOString().split("T")[0],
+      pages: pages || [],
+      views: 0,
+      likes: 0,
+      slug
+    };
+
+    if (!db.stories) {
+      db.stories = [];
+    }
+    db.stories.push(newStory);
+    saveDb();
+    res.json(newStory);
+  });
+
+  app.put("/api/stories/:id", (req, res) => {
+    const user = (req as any).user;
+    if (!user || (user.role !== "admin" && user.role !== "author")) {
+      res.status(403).json({ error: "Only administrators and authors can update stories" });
+      return;
+    }
+
+    const { id } = req.params;
+    const storyIndex = db.stories?.findIndex(s => s.id === id);
+    if (storyIndex === undefined || storyIndex === -1) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+
+    const { title, coverImage, description, publisher, publisherLogo, publishedDate, pages } = req.body;
+    if (!title || !coverImage) {
+      res.status(400).json({ error: "Title and Cover Image are required fields" });
+      return;
+    }
+
+    const existingStory = db.stories![storyIndex];
+    const slug = generateSlug(title);
+
+    db.stories![storyIndex] = {
+      ...existingStory,
+      title,
+      coverImage,
+      description: description || "",
+      publisher: publisher || existingStory.publisher,
+      publisherLogo: publisherLogo || existingStory.publisherLogo,
+      publishedDate: publishedDate || existingStory.publishedDate,
+      pages: pages || [],
+      slug
+    };
+
+    saveDb();
+    res.json(db.stories![storyIndex]);
+  });
+
+  app.delete("/api/stories/:id", (req, res) => {
+    const user = (req as any).user;
+    if (!user || user.role !== "admin") {
+      res.status(403).json({ error: "Only administrators can delete web stories" });
+      return;
+    }
+
+    const { id } = req.params;
+    const storyIndex = db.stories?.findIndex(s => s.id === id);
+    if (storyIndex === undefined || storyIndex === -1) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+
+    db.stories!.splice(storyIndex, 1);
+    saveDb();
+    res.json({ success: true });
+  });
+
+  app.post("/api/stories/:id/like", (req, res) => {
+    const { id } = req.params;
+    const storyIndex = db.stories?.findIndex(s => s.id === id || s.slug === id);
+    if (storyIndex === undefined || storyIndex === -1) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+
+    const story = db.stories![storyIndex];
+    story.likes = (story.likes || 0) + 1;
+    saveDb();
+    res.json({ success: true, likes: story.likes });
+  });
+
+  app.post("/api/stories/:id/view", (req, res) => {
+    const { id } = req.params;
+    const storyIndex = db.stories?.findIndex(s => s.id === id || s.slug === id);
+    if (storyIndex === undefined || storyIndex === -1) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+
+    const story = db.stories![storyIndex];
+    story.views = (story.views || 0) + 1;
+    saveDb();
+    res.json({ success: true, views: story.views });
   });
 
   // Helper to generate a URL-friendly slug

@@ -1,8 +1,9 @@
 import React, { useEffect } from "react";
-import { BlogPost, Project, Category } from "../types";
+import { BlogPost, Project, Category, WebStory } from "../types";
 
 interface DynamicSEOTagsProps {
   selectedPost: BlogPost | null;
+  selectedStory?: WebStory | null;
   currentTab: string;
   categories: Category[];
   projects: Project[];
@@ -10,6 +11,7 @@ interface DynamicSEOTagsProps {
 
 export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
   selectedPost,
+  selectedStory = null,
   currentTab,
   categories,
   projects,
@@ -20,7 +22,9 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
 
     // 2. Generate path based on dynamic view state
     let path = "";
-    if (selectedPost) {
+    if (selectedStory) {
+      path = `/stories/${selectedStory.slug || selectedStory.id}`;
+    } else if (selectedPost) {
       path = `/blogs/${selectedPost.slug}`;
     } else {
       switch (currentTab) {
@@ -62,45 +66,50 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     const canonicalUrl = `${origin}${processedPath}`;
 
     // 3. Set page metadata based on dynamic view context
-    let seoTitle = "EcoSphere - Ecological Research Institute";
-    let seoDescription = "Unifying ecological scientific surveys, conservation, species cataloguing, and advanced biodiversity analytical datasets.";
+    let seoTitle = "Shrawan Effects - Savannah Bio-Intelligence Institute";
+    let seoDescription = "Unifying ecological scientific surveys, conservation, species cataloguing, and advanced biodiversity analytical datasets under Savannah Bio-Intelligence.";
     let seoImage = "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80"; // High-quality defaults
     let pageType = "website";
 
     // Detailed context population
-    if (selectedPost) {
-      seoTitle = selectedPost.metaTitle || `${selectedPost.title} | EcoSphere Research`;
+    if (selectedStory) {
+      seoTitle = `${selectedStory.title} | Shrawan Effects - Google Web Story`;
+      seoDescription = (selectedStory.description || "").substring(0, 160);
+      seoImage = selectedStory.coverImage;
+      pageType = "article";
+    } else if (selectedPost) {
+      seoTitle = selectedPost.metaTitle || `${selectedPost.title} | Shrawan Effects - Savannah Research`;
       seoDescription = (selectedPost.metaDescription || selectedPost.excerpt || "").substring(0, 160);
       seoImage = selectedPost.coverImage;
       pageType = "article";
     } else {
       switch (currentTab) {
         case "home":
-          seoTitle = "EcoSphere - Ecological Research & Conservation Portal";
-          seoDescription = "Leading dynamic environmental research, telemetry tracking interfaces, taxonomic classification databases, and modern preservation efforts.";
+          seoTitle = "Shrawan Effects - Savannah Bio-Intelligence & Conservation Portal";
+          seoDescription = "Leading dynamic environmental research, telemetry tracking interfaces, taxonomic classification databases, and modern preservation efforts under Savannah Bio-Intelligence.";
           break;
         case "about":
-          seoTitle = "About Us | EcoSphere Scientific Registry";
-          seoDescription = "Learn about EcoSphere’s history, founders, peer reviews of global ecological restoration paradigms, and our core scientific team.";
+          seoTitle = "About Us | Shrawan Effects Scientific Registry";
+          seoDescription = "Learn about Shrawan Effects & Savannah Bio-Intelligence's history, founders, peer reviews of global ecological restoration paradigms, and our core scientific team.";
           break;
         case "projects":
-          seoTitle = "Ecological Showcase | EcoSphere Research Registry";
+          seoTitle = "Ecological Showcase | Shrawan Effects Savannah Registry";
           seoDescription = "Review ecological restoration programs, telemetry tracking initiatives, and high-impact biodiversity field observations.";
           break;
         case "services":
-          seoTitle = "Analytical Services & Solutions | EcoSphere";
+          seoTitle = "Analytical Services & Solutions | Shrawan Effects";
           seoDescription = "Browse tactical scientific assessment suites, automated telemetry systems, and data consulting sheets tailored to global environmental standards.";
           break;
         case "blogs":
-          seoTitle = "Scientific Publications & Research Field Notes | EcoSphere";
+          seoTitle = "Scientific Publications & Research Field Notes | Shrawan Effects";
           seoDescription = "Explore deep-dive technical reviews, peer-reviewed conservation papers, and fieldwork notes categorization index.";
           break;
         case "contact":
-          seoTitle = "Registry Ingress | Contact Scientific Board at EcoSphere";
-          seoDescription = "Get in touch with EcoSphere. Submit data collaborations requests, project integration proposals, or public field findings.";
+          seoTitle = "Registry Ingress | Contact Scientific Board at Shrawan Effects";
+          seoDescription = "Get in touch with Shrawan Effects & Savannah Bio-Intelligence. Submit data collaborations requests, project integration proposals, or public field findings.";
           break;
         default:
-          seoTitle = `${currentTab.toUpperCase()} | EcoSphere Portal`;
+          seoTitle = `${currentTab.toUpperCase()} | Shrawan Effects Portal`;
           seoDescription = `Interactive ecological workspace module for virtual ${currentTab} parameter dashboards.`;
       }
     }
@@ -122,13 +131,17 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
       element.setAttribute("content", content);
     };
 
+    // robots tag for Discover (max-image-preview:large is a direct Google recommendation)
+    setMetaTag("robots", "index, follow, max-image-preview:large", false);
+    setMetaTag("googlebot", "index, follow, max-image-preview:large", false);
+
     // Open Graph Tags
     setMetaTag("og:type", pageType);
     setMetaTag("og:title", seoTitle);
     setMetaTag("og:description", seoDescription);
     setMetaTag("og:url", canonicalUrl);
     setMetaTag("og:image", seoImage);
-    setMetaTag("og:site_name", "EcoSphere Scientific Research");
+    setMetaTag("og:site_name", "Shrawan Effects - Savannah Bio-Intelligence");
     setMetaTag("og:locale", "en_US");
 
     // Twitter Card Tags
@@ -136,7 +149,7 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     setMetaTag("twitter:title", seoTitle, false);
     setMetaTag("twitter:description", seoDescription, false);
     setMetaTag("twitter:image", seoImage, false);
-    setMetaTag("twitter:site", "@EcoSphereResearch", false);
+    setMetaTag("twitter:site", "@ShrawanEffects", false);
 
     // Canonical link
     let canonLink = document.querySelector('link[rel="canonical"]');
@@ -157,7 +170,7 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     const websiteSchema = {
       "@context": "https://schema.org",
       "@type": "WebSite",
-      "name": "EcoSphere",
+      "name": "Shrawan Effects",
       "url": origin,
       "potentialAction": {
         "@type": "SearchAction",
@@ -172,13 +185,13 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
       "@context": "https://schema.org",
       "@type": "Organization",
       "@id": `${origin}/#organization`,
-      "name": "EcoSphere Scientific Research Institute",
+      "name": "Shrawan Effects & Savannah Scientific Research Institute",
       "url": origin,
       "logo": "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=400&q=80",
       "sameAs": [
-        "https://twitter.com/EcoSphereResearch",
-        "https://github.com/EcoSphereResearch",
-        "https://linkedin.com/company/ecosphere-research",
+        "https://twitter.com/ShrawanEffects",
+        "https://github.com/shrawaneffects",
+        "https://linkedin.com/company/shrawan-effects",
       ],
     };
     schemas.push(organizationSchema);
@@ -187,9 +200,9 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     const brandSchema = {
       "@context": "https://schema.org",
       "@type": "Brand",
-      "name": "EcoSphere",
+      "name": "Shrawan Effects",
       "logo": "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=400&q=80",
-      "description": "Premium scientific conservation methodology and ecological modeling suites.",
+      "description": "Premium scientific conservation methodology and ecological modeling suites under Savannah Bio-Intelligence.",
     };
     schemas.push(brandSchema);
 
@@ -230,15 +243,19 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     schemas.push(breadcrumbSchema);
 
     // Author / Scholar / Person Profiles schema (Dynamic profiles)
-    const authorName = selectedPost ? selectedPost.author.name : "Dr. Shrawan Effects";
+    const authorName = selectedStory 
+      ? (selectedStory.publisher || "Shrawan Effects Flora Unit")
+      : (selectedPost ? selectedPost.author.name : "Dr. Shrawan Effects");
     const authorPersonSchema = {
       "@context": "https://schema.org",
       "@type": "Person",
       "name": authorName,
-      "jobTitle": selectedPost ? selectedPost.author.role : "Senior Scientific Architect",
+      "jobTitle": selectedStory 
+        ? "Science Publisher Group" 
+        : (selectedPost ? selectedPost.author.role : "Senior Scientific Architect"),
       "worksFor": {
         "@type": "Organization",
-        "name": "EcoSphere Scientific Research Institute",
+        "name": "Shrawan Effects & Savannah Scientific Research Institute",
       },
       "sameAs": [
         "https://scholar.google.com",
@@ -248,7 +265,34 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     schemas.push(authorPersonSchema);
 
     // Tab Specific Schema Generation (BlogPosting / Article / Project / FAQ)
-    if (selectedPost) {
+    if (selectedStory) {
+      const storySchema = {
+        "@context": "https://schema.org",
+        "@type": "NewsArticle",
+        "mainEntityOfPage": {
+          "@type": "WebPage",
+          "@id": canonicalUrl,
+        },
+        "headline": selectedStory.title,
+        "description": selectedStory.description,
+        "image": selectedStory.coverImage,
+        "datePublished": selectedStory.publishedDate || "2026-06-01",
+        "dateModified": new Date().toISOString().split("T")[0],
+        "publisher": {
+          "@type": "Organization",
+          "name": selectedStory.publisher || "Shrawan Effects Flora Unit",
+          "logo": {
+            "@type": "ImageObject",
+            "url": selectedStory.publisherLogo || "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=400&q=80",
+          },
+        },
+        "author": {
+          "@type": "Organization",
+          "name": selectedStory.publisher || "Shrawan Effects Flora Unit",
+        },
+      };
+      schemas.push(storySchema);
+    } else if (selectedPost) {
       const articleSchema = {
         "@context": "https://schema.org",
         "@type": "BlogPosting",
@@ -267,7 +311,7 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
         },
         "publisher": {
           "@type": "Organization",
-          "name": "EcoSphere Scientific Research Institute",
+          "name": "Shrawan Effects & Savannah Scientific Research Institute",
           "logo": {
             "@type": "ImageObject",
             "url": "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=400&q=80",
@@ -290,7 +334,7 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
               "genre": prj.category,
               "author": {
                 "@type": "Organization",
-                "name": "EcoSphere Scientific Research Institute",
+                "name": "Shrawan Effects & Savannah Scientific Research Institute",
               },
             };
             schemas.push(projectSchema);
@@ -305,18 +349,18 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "What is the mission of the EcoSphere Scientific Research Institute?",
+                "name": "What is the mission of the Shrawan Effects & Savannah Scientific Research Institute?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "EcoSphere unifies international conservationists, ecological scientific surveys, taxonomic dataset structures, and regional action registries to prevent species degradation and accelerate scientific ecosystem modeling.",
+                  "text": "Savannah unifies international conservationists, ecological scientific surveys, taxonomic dataset structures, and regional action registries to prevent species degradation and accelerate scientific ecosystem modeling.",
                 },
               },
               {
                 "@type": "Question",
-                "name": "Where does EcoSphere operate?",
+                "name": "Where does Savannah Bio-Intelligence operate?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "EcoSphere operates global dynamic research projects focusing on species tracking telemetry, data cataloguing, and community restoration parameters.",
+                  "text": "Savannah operates global dynamic research projects focusing on species tracking telemetry, data cataloguing, and community restoration parameters.",
                 },
               },
             ],
@@ -329,7 +373,7 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
           const collectionSchema = {
             "@context": "https://schema.org",
             "@type": "CollectionPage",
-            "name": "EcoSphere Research Publications Archive",
+            "name": "Shrawan Effects - Savannah Research Publications Archive",
             "description": "Index of global conservation strategies, peer-reviewed telemetry records, and scientific field investigations.",
             "url": canonicalUrl,
             "about": categories.map((c) => ({
@@ -366,7 +410,7 @@ export const DynamicSEOTags: React.FC<DynamicSEOTagsProps> = ({
     return () => {
       // Tags will be updated in the next render cycle automatically.
     };
-  }, [selectedPost, currentTab, categories, projects]);
+  }, [selectedPost, selectedStory, currentTab, categories, projects]);
 
   return null; // Side-effect only component
 };

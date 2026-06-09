@@ -7,6 +7,8 @@ export const initialUsers: User[] = [
     email: "flora.fauna@example.com",
     role: "author",
     avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80",
+    password: "author123",
+    authenticatorCode: "123456",
   },
   {
     id: "user-2",
@@ -14,6 +16,8 @@ export const initialUsers: User[] = [
     email: "shrawaneffects@gmail.com",
     role: "admin",
     avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&h=150&q=80",
+    password: "admin123",
+    authenticatorCode: "123456",
   },
   {
     id: "user-3",
@@ -21,6 +25,8 @@ export const initialUsers: User[] = [
     email: "audrey@example.com",
     role: "reader",
     avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&h=150&q=80",
+    password: "reader123",
+    authenticatorCode: "123456",
   }
 ];
 
@@ -74,19 +80,99 @@ export const initialWebStories: WebStory[] = [
     id: "ws-1",
     title: "Silent Night Flyers: A Closer Look at the Mystical World of Owls",
     coverImage: "https://images.unsplash.com/photo-1509248961158-e54f6934749c?auto=format&fit=crop&w=600&h=900&q=80",
-    description: "Fauna & Flora has been using the collective knowledge and experience to protect nature across the globe."
+    description: "Fauna & Flora has been using collective bio-systems monitoring to secure nesting zones for rare owls globally.",
+    publisher: "Shrawan Effects Flora Unit",
+    publisherLogo: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=100&h=100&q=80",
+    publishedDate: "2026-06-01",
+    views: 1240,
+    likes: 312,
+    slug: "silent-night-flyers-mystical-owls",
+    pages: [
+      {
+        id: "ws-1-p1",
+        image: "https://images.unsplash.com/photo-1509248961158-e54f6934749c?auto=format&fit=crop&w=600&q=80",
+        heading: "Apex Predators of the Dark",
+        text: "Owls are highly specialized stealth birds. Their velvet-fringed feathers dampen the sound of rushing air, allowing them to glide silently over prey.",
+        duration: 5
+      },
+      {
+        id: "ws-1-p2",
+        image: "https://images.unsplash.com/photo-1470240731273-7821a6eeb6bd?auto=format&fit=crop&w=600&q=80",
+        heading: "Binaural Hearing Systems",
+        text: "Asymmetrical ear placements on their facial discs capture minute sonic differences. This enables pinpoint striking with zero visual visibility.",
+        duration: 5
+      },
+      {
+        id: "ws-1-p3",
+        image: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=600&q=80",
+        heading: "Protecting Ancient Woodlands",
+        text: "Old hollow trunks are critical nests. We install micro-camera boxes to ensure logger detection and protect families in active reserves.",
+        duration: 6
+      }
+    ]
   },
   {
     id: "ws-2",
     title: "Conserving Africa's Cape Floral Kingdom",
     coverImage: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=600&h=900&q=80",
-    description: "A gorgeous array of endemic fynbos plants facing human encroachment pressures."
+    description: "A gorgeous array of endemic fynbos plants facing human encroachment pressures and agricultural space developments.",
+    publisher: "Shrawan Effects Conservation Team",
+    publisherLogo: "https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=100&h=100&q=80",
+    publishedDate: "2026-06-03",
+    views: 890,
+    likes: 215,
+    slug: "conserving-africa-cape-floral-kingdom",
+    pages: [
+      {
+        id: "ws-2-p1",
+        image: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=600&q=80",
+        heading: "The Floral Crown of Africa",
+        text: "Fynbos vegetation forms the bulk of the Cape Floral Kingdom, packing more plant diversity per square meter than rainforests.",
+        duration: 5
+      },
+      {
+        id: "ws-2-p2",
+        image: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80",
+        heading: "The Threat of Fire & Growth",
+        text: "Frequent synthetic fires and rapid urban expansion destroy unique Proteas. Restorations require delicate botanical sanctuary mappings.",
+        duration: 5
+      },
+      {
+        id: "ws-2-p3",
+        image: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80",
+        heading: "Seeds of Rebirth",
+        text: "Acoustic sensor sweeps protect wild meadows, helping floral trusts buy and annex lands to preserve wild diversity forever.",
+        duration: 5
+      }
+    ]
   },
   {
     id: "ws-3",
     title: "Exploring the Majestic World of White Tigers",
     coverImage: "https://images.unsplash.com/photo-1602491453977-63a53f510cc1?auto=format&fit=crop&w=600&h=900&q=80",
-    description: "Understanding the genetic variations and native environments of this gorgeous breed."
+    description: "Understanding genetic variations, natural adaptations, forest environments, and breeding truths of these majestic apex hunters.",
+    publisher: "Tiger Sentinel Group",
+    publisherLogo: "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=100&h=100&q=80",
+    publishedDate: "2026-06-05",
+    views: 1940,
+    likes: 540,
+    slug: "majestic-world-of-white-tigers",
+    pages: [
+      {
+        id: "ws-3-p1",
+        image: "https://images.unsplash.com/photo-1602491453977-63a53f510cc1?auto=format&fit=crop&w=600&q=80",
+        heading: "Recessive Gene Wonders",
+        text: "A white tiger is not a separate species, but a Bengal tiger homozygous for the rare chinchilla albinistic recessive allele.",
+        duration: 5
+      },
+      {
+        id: "ws-3-p2",
+        image: "https://images.unsplash.com/photo-1508921912186-1d1a45ebb3c1?auto=format&fit=crop&w=600&q=80",
+        heading: "Jungle Stealth Realities",
+        text: "Despite the striking white and dark stripes, their unique coloring hampers wild survival, leaving them reliant on special sanctuaries.",
+        duration: 6
+      }
+    ]
   }
 ];
 

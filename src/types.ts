@@ -6,6 +6,8 @@ export interface User {
   email: string;
   role: UserRole;
   avatar: string;
+  password?: string;
+  authenticatorCode?: string;
 }
 
 export interface BlogPost {
@@ -31,11 +33,26 @@ export interface BlogPost {
   metaDescription?: string;
 }
 
+export interface WebStoryPage {
+  id: string;
+  image: string;
+  heading?: string;
+  text?: string;
+  duration?: number; // duration of slide in seconds
+}
+
 export interface WebStory {
   id: string;
   title: string;
   coverImage: string;
   description: string;
+  publisher?: string;
+  publisherLogo?: string;
+  publishedDate?: string;
+  pages?: WebStoryPage[];
+  views?: number;
+  likes?: number;
+  slug?: string;
 }
 
 export interface Comment {
